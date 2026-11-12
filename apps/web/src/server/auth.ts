@@ -3,6 +3,7 @@ import { schema, type Db } from "@stelink/db";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
+import { anonymous } from "better-auth/plugins";
 import { getDb } from "./db";
 import { authSecret, baseUrl } from "./env";
 
@@ -18,7 +19,7 @@ function createAuth(db: Db) {
       autoSignIn: true,
     },
     // Must stay last: lets server actions set the session cookie.
-    plugins: [nextCookies()],
+    plugins: [anonymous({ emailDomainName: "guest.stelink.invalid" }), nextCookies()],
   });
 }
 

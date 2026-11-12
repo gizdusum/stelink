@@ -1,0 +1,16 @@
+{
+  "name": "@stelink/stellar",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts", "./config": "./src/config.ts" },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "lint": "eslint src",
+    "live": "tsx scripts/live-check.ts",
+    "setup-demo": "tsx scripts/setup-demo-payee.ts"
+  },
+  "dependencies": { "@stellar/stellar-sdk": "^17.4.0" },
+  "devDependencies": { "@types/node": "^22", "tsx": "^4", "typescript": "^5", "vitest": "^5.1.0", "eslint": "^9", "typescript-eslint": "^8" }
+}

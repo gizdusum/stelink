@@ -1,0 +1,67 @@
+import { randomBytes } from "node:crypto";
+import { walletLinks, type Db } from "@stelink/db";
+import { buildOwnershipChallenge, checkSignedTransaction, isValidPublicKey } from "@stelink/stellar";
+import { DEFAULT_DEMO_PAYEE, TESTNET } from "@stelink/stellar/config";
+import { eq } from "drizzle-orm";
+import { recordAudit } from "./audit";
+import { DomainError } from "./errors";
+import { getProfile } from "./profiles";
+
+/** The testnet account that stands in for every demo provider's wallet. */
+export function demoPayee(): string {
+  const configured = process.env.STELINK_DEMO_PAYEE;
+  return configured && isValidPublicKey(configured) ? configured : DEFAULT_DEMO_PAYEE;
+}
+
+/** Where a user receives payments: their verified wallet, or the shared demo account for demo personas. */
+export async function getPayoutAddress(db: Db, userId: string): Promise<string | null> {
+  const profile = await getProfile(db, userId);
+  if (profile?.isDemo) return demoPayee();
+  const [row] = await db.select().from(walletLinks).where(eq(walletLinks.userId, userId)).limit(1);
+  return row?.verifiedAt && row.publicKey ? row.publicKey : null;
+}
+
+/**
+ * Step 1 of linking a payout wallet: returns a transaction for the wallet to
+ * sign. It can never be submitted; the signature only proves ownership.
+ */
+export async function startWalletLink(db: Db, actorId: string, publicKey: string): Promise<{ xdr: string }> {
+  if (!isValidPublicKey(publicKey)) throw new DomainError("INVALID_STATE", "That is not a valid Stellar address.");
+  const challenge = buildOwnershipChallenge(publicKey, randomBytes(24).toString("base64url"));
+  const pending = {
+    network: TESTNET.id,
+    pendingPublicKey: publicKey,
+    pendingHash: challenge.hash,
+    pendingExpiresAt: challenge.expiresAt,
+  };
+  await db
+    .insert(walletLinks)
+    .values({ userId: actorId, ...pending })
+    .onConflictDoUpdate({ target: walletLinks.userId, set: pending });
+  return { xdr: challenge.xdr };
+}
+
+/** Step 2: verify the signed challenge and save the address. */
+export async function completeWalletLink(db: Db, actorId: string, signedXdr: string): Promise<string> {
+  const [row] = await db.select().from(walletLinks).where(eq(walletLinks.userId, actorId)).limit(1);
+  if (!row?.pendingPublicKey || !row.pendingHash || !row.pendingExpiresAt) {
+    throw new DomainError("INVALID_STATE", "Start linking the wallet again.");
+  }
+  if (row.pendingExpiresAt.getTime() < Date.now()) {
+    throw new DomainError("INVALID_STATE", "That took too long. Start linking the wallet again.");
+  }
+  const check = checkSignedTransaction(signedXdr, row.pendingHash, row.pendingPublicKey);
+  if (!check.ok) throw new DomainError("INVALID_STATE", check.reason);
+  await db
+    .update(walletLinks)
+    .set({
+      publicKey: row.pendingPublicKey,
+      verifiedAt: new Date(),
+      pendingPublicKey: null,
+      pendingHash: null,
+      pendingExpiresAt: null,
+    })
+    .where(eq(walletLinks.userId, actorId));
+  await recordAudit(db, { actorId, action: "wallet.linked", entityType: "wallet", entityId: actorId });
+  return row.pendingPublicKey;
+}

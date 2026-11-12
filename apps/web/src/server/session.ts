@@ -4,7 +4,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getAuth } from "./auth";
 
-export type Viewer = { id: string; name: string; email: string };
+export type Viewer = { id: string; name: string; email: string; /** A demo guest with no email or password. */ isGuest: boolean };
 
 /** The signed-in user for this request, or null. Deduplicated per request. */
 export const getViewer = cache(async (): Promise<Viewer | null> => {
@@ -14,7 +14,12 @@ export const getViewer = cache(async (): Promise<Viewer | null> => {
   const auth = await getAuth();
   const session = await auth.api.getSession({ headers: requestHeaders });
   if (!session) return null;
-  return { id: session.user.id, name: session.user.name, email: session.user.email };
+  return {
+    id: session.user.id,
+    name: session.user.name,
+    email: session.user.email,
+    isGuest: Boolean((session.user as { isAnonymous?: boolean | null }).isAnonymous),
+  };
 });
 
 /** Use in pages and actions that need an account. Redirects to sign-in otherwise. */

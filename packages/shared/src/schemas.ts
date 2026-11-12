@@ -74,6 +74,8 @@ export const profileSchema = z
     ),
     languages: tagList(8),
     skills: tagList(20),
+    /** Id from the bundled city list, or empty for "not set". */
+    cityId: text().pipe(z.string().trim().max(12).regex(/^\d*$/, "Choose a city from the list.")),
     isClient: checkbox,
     isProvider: checkbox,
   })
@@ -127,9 +129,31 @@ export const projectSchema = z
   );
 export type ProjectInput = z.infer<typeof projectSchema>;
 
+export const proposalSchema = z.object({
+  amount,
+  durationDays: text().transform((value, ctx) => {
+    const days = Number(value.trim());
+    if (!/^\d{1,3}$/.test(value.trim()) || days < 1 || days > 365) {
+      ctx.addIssue({ code: "custom", message: "Enter a number of days between 1 and 365." });
+      return z.NEVER;
+    }
+    return days;
+  }),
+  message: text().pipe(
+    z
+      .string()
+      .trim()
+      .min(20, "Say a little more about how you would do the work (20 characters or more).")
+      .max(2000, "Keep the message under 2,000 characters."),
+  ),
+});
+export type ProposalInput = z.infer<typeof proposalSchema>;
+
 export const projectFiltersSchema = z.object({
   q: z.string().trim().max(80).optional().catch(undefined),
   category: z.enum(PROJECT_CATEGORIES).optional().catch(undefined),
+  /** City id: show work within reach of this city. */
+  city: z.string().regex(/^\d{1,12}$/).optional().catch(undefined),
 });
 export type ProjectFilters = z.infer<typeof projectFiltersSchema>;
 

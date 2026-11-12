@@ -11,7 +11,7 @@ const nextConfig: NextConfig = {
   // Nearly every page here depends on the signed-in user, so we use the
   // request-time rendering model rather than Cache Components. See docs/adr/0001.
   cacheComponents: false,
-  transpilePackages: ["@stelink/db", "@stelink/shared"],
+  transpilePackages: ["@stelink/db", "@stelink/shared", "@stelink/stellar"],
   serverExternalPackages: ["@electric-sql/pglite", "pg"],
   turbopack: {
     rules: {

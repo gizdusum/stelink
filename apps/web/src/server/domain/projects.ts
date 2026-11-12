@@ -1,11 +1,13 @@
 import { profiles, projects, type Db, type Project } from "@stelink/db";
-import type { ProjectFilters, ProjectInput } from "@stelink/shared";
+import { findCountry, type ProjectFilters, type ProjectInput } from "@stelink/shared";
+import { distanceKm, findCity } from "@stelink/shared/cities";
 import { and, desc, eq, ilike, or, sql } from "drizzle-orm";
 import { recordAudit } from "./audit";
-import { DomainError } from "./errors";
+import { DomainError, UUID } from "./errors";
 import { getProfile } from "./profiles";
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+/** How far from a chosen city a project may be and still be listed for it. */
+export const CITY_RADIUS_KM = 600;
 
 export type ProjectWithClient = Project & {
   clientName: string;
@@ -26,11 +28,16 @@ function toColumns(input: ProjectInput) {
   };
 }
 
+/** A project is private when it is a draft or a demo guest's sandbox project. */
+function isPrivate(project: Project): boolean {
+  return project.status === "draft" || project.isSandbox;
+}
+
 async function loadOwned(db: Db, actorId: string, projectId: string): Promise<Project> {
   if (!UUID.test(projectId)) throw new DomainError("NOT_FOUND", "Project not found.");
   const [row] = await db.select().from(projects).where(eq(projects.id, projectId)).limit(1);
-  // Someone else's draft must be indistinguishable from a missing project.
-  if (!row || (row.clientId !== actorId && row.status === "draft")) {
+  // Someone else's private project must be indistinguishable from a missing one.
+  if (!row || (row.clientId !== actorId && isPrivate(row))) {
     throw new DomainError("NOT_FOUND", "Project not found.");
   }
   if (row.clientId !== actorId) throw new DomainError("FORBIDDEN", "Only the project owner can change it.");
@@ -41,18 +48,23 @@ export async function createProject(
   db: Db,
   actorId: string,
   input: ProjectInput,
-  options: { publish: boolean },
+  options: { publish: boolean; sandbox?: boolean },
 ): Promise<Project> {
   const profile = await getProfile(db, actorId);
   if (!profile) {
     throw new DomainError("PROFILE_REQUIRED", "Complete your profile before posting a project.");
   }
+  const country = findCountry(profile.country);
   const now = new Date();
   const [row] = await db
     .insert(projects)
     .values({
       clientId: actorId,
       ...toColumns(input),
+      locationName: profile.cityName ?? country?.name ?? null,
+      lat: profile.lat ?? country?.lat ?? null,
+      lng: profile.lng ?? country?.lng ?? null,
+      isSandbox: options.sandbox ?? false,
       status: options.publish ? "published" : "draft",
       publishedAt: options.publish ? now : null,
     })
@@ -144,7 +156,7 @@ function flatten(row: {
 
 /**
  * A project as a given viewer may see it. Published and closed projects are
- * public; drafts exist only for their owner.
+ * public; drafts and sandbox projects exist only for their owner.
  */
 export async function getProjectForViewer(
   db: Db,
@@ -159,7 +171,7 @@ export async function getProjectForViewer(
     .where(eq(projects.id, projectId))
     .limit(1);
   if (!row) return null;
-  if (row.project.status === "draft" && row.project.clientId !== viewerId) return null;
+  if (isPrivate(row.project) && row.project.clientId !== viewerId) return null;
   return flatten(row);
 }
 
@@ -167,13 +179,19 @@ function escapeLike(value: string): string {
   return value.replace(/[\\%_]/g, (char) => `\\${char}`);
 }
 
-/** Open projects, newest first, optionally filtered by text and category. */
+/**
+ * Open projects, newest first, optionally filtered by text, category and
+ * city. Sandbox projects are listed only for the guest who posted them.
+ */
 export async function listOpenProjects(
   db: Db,
   filters: ProjectFilters = {},
+  viewerId: string | null = null,
   limit = 60,
 ): Promise<ProjectWithClient[]> {
   const conditions = [eq(projects.status, "published")];
+  const sandbox = viewerId ? or(eq(projects.isSandbox, false), eq(projects.clientId, viewerId)) : eq(projects.isSandbox, false);
+  if (sandbox) conditions.push(sandbox);
   if (filters.category) conditions.push(eq(projects.category, filters.category));
   if (filters.q) {
     const pattern = `%${escapeLike(filters.q)}%`;
@@ -184,14 +202,23 @@ export async function listOpenProjects(
     );
     if (text) conditions.push(text);
   }
+  const city = findCity(filters.city);
   const rows = await db
     .select(withClient)
     .from(projects)
     .innerJoin(profiles, eq(profiles.userId, projects.clientId))
     .where(and(...conditions))
     .orderBy(desc(projects.publishedAt))
-    .limit(Math.min(Math.max(limit, 1), 100));
-  return rows.map(flatten);
+    .limit(city ? 200 : Math.min(Math.max(limit, 1), 100));
+  const list = rows.map(flatten);
+  if (!city) return list;
+  return list
+    .filter((project) => project.lat !== null && project.lng !== null)
+    .map((project) => ({ project, km: distanceKm(city, { lat: project.lat as number, lng: project.lng as number }) }))
+    .filter((entry) => entry.km <= CITY_RADIUS_KM)
+    .sort((a, b) => a.km - b.km)
+    .slice(0, limit)
+    .map((entry) => entry.project);
 }
 
 /** Every project the actor owns, including drafts and closed ones. */

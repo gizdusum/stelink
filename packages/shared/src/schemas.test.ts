@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { fieldErrors, parseTagList, profileSchema, projectFiltersSchema, projectSchema, signUpSchema } from "./schemas";
+import {
+  fieldErrors,
+  parseTagList,
+  profileSchema,
+  projectFiltersSchema,
+  projectSchema,
+  proposalSchema,
+  signUpSchema,
+} from "./schemas";
 
 const validProject = {
   title: "Landing page redesign",
@@ -120,7 +128,19 @@ describe("misc", () => {
   });
 
   it("drops invalid filters instead of failing", () => {
-    expect(projectFiltersSchema.parse({ q: "  logo ", category: "nope" })).toEqual({ q: "logo", category: undefined });
+    expect(projectFiltersSchema.parse({ q: "  logo ", category: "nope", city: "x" })).toEqual({
+      q: "logo",
+      category: undefined,
+      city: undefined,
+    });
+  });
+
+  it("validates proposals", () => {
+    const ok = proposalSchema.parse({ amount: "950", durationDays: "14", message: "I can deliver this in two weeks with weekly check-ins." });
+    expect(ok).toMatchObject({ amount: 95000, durationDays: 14 });
+    const bad = proposalSchema.safeParse({ amount: "0", durationDays: "0", message: "short" });
+    expect(bad.success).toBe(false);
+    if (!bad.success) expect(Object.keys(fieldErrors(bad.error)).sort()).toEqual(["amount", "durationDays", "message"]);
   });
 
   it("caps and de-duplicates tag lists", () => {

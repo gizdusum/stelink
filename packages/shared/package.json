@@ -4,19 +4,22 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./cities": "./src/cities.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "lint": "eslint src",
-    "generate:countries": "tsx scripts/generate-countries.ts"
+    "generate:countries": "tsx scripts/generate-countries.ts",
+    "generate:cities": "tsx scripts/generate-cities.ts"
   },
   "dependencies": {
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^22.20.5",
+    "all-the-cities": "^3.1.0",
     "eslint": "^9",
     "tsx": "^4.23.15",
     "typescript": "^5",
