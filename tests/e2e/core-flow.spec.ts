@@ -43,7 +43,8 @@ test("the landing page states the product status honestly", async ({ page }) => 
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Get paid.");
   await expect(page.getByText("USDC payments on Stellar testnet")).toBeVisible();
-  await expect(page.getByText("Not affiliated with or endorsed by the Stellar Development Foundation")).toBeVisible();
+  await expect(page.getByText(/not affiliated with, sponsored or endorsed by the Stellar Development Foundation/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Enter demo" })).toBeVisible();
 });
 
 test("a client posts a project and a provider discovers it", async ({ browser }) => {
@@ -70,9 +71,9 @@ test("a client posts a project and a provider discovers it", async ({ browser })
   await expect(client.getByLabel("Project title")).toHaveValue(title);
   await client.getByLabel("Budget to (USD)").fill("1500");
   await client.getByRole("button", { name: "Publish project" }).click();
-  await expect(client).toHaveURL(/mode=hire&p=/);
+  await expect(client).toHaveURL(/\/console\/projects\/[0-9a-f-]{36}$/);
   await expect(client.getByRole("heading", { name: title })).toBeVisible();
-  const projectId = new URL(client.url()).searchParams.get("p");
+  const projectId = new URL(client.url()).pathname.split("/").pop();
   expect(projectId).toMatch(/^[0-9a-f-]{36}$/);
 
   await fillProject(client, draftTitle);
@@ -120,7 +121,7 @@ test("a client posts a project and a provider discovers it", async ({ browser })
   expect((await guest.goto(`/projects/${draftId}`))?.status()).toBe(404);
 
   // --- Client closes the project; it leaves discovery ---
-  await client.goto(`/console?mode=hire&p=${projectId}`);
+  await client.goto(`/console/projects/${projectId}`);
   await client.getByRole("button", { name: "Close project" }).click();
   await expect(client.getByText(/This project is closed/)).toBeVisible();
   await provider.goto(`/console?q=${encodeURIComponent(String(run))}`);
@@ -142,4 +143,81 @@ test("a client posts a project and a provider discovers it", async ({ browser })
   await expect(client).toHaveURL(/\/console$/);
 
   await Promise.all([clientContext.close(), providerContext.close(), guestContext.close()]);
+});
+
+test("a guest walks the demo up to the payment step without signing up", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Enter demo" }).click();
+  await expect(page).toHaveURL(/\/console\?welcome=demo/);
+  await expect(page.getByText("Stellar Testnet").first()).toBeVisible();
+  await expect(page.getByRole("link", { name: /Friendbot/ })).toBeVisible();
+
+  // Flying to a city narrows the list to work near it.
+  await page.getByPlaceholder(/Fly to a city/).fill("Toronto");
+  await page.getByRole("option", { name: /Toronto/ }).first().click();
+  await expect(page).toHaveURL(/city=/);
+  await expect(page.getByText(/Work within/)).toBeVisible();
+
+  // The sample project is private to the guest and demo providers answer it.
+  await page.getByRole("button", { name: "Post a sample project" }).click();
+  await expect(page).toHaveURL(/\/console\/projects\//);
+  await expect(page.getByText(/only you can see this/i)).toBeVisible();
+  await page.getByRole("button", { name: "Accept and create agreement" }).first().click();
+  await expect(page.getByText(/Provider accepted/)).toBeVisible();
+
+  // Payment needs a wallet and a human signature; nothing is sent by this test.
+  await expect(page.getByRole("button", { name: "Use a demo wallet" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Connect Freighter" })).toBeVisible();
+
+  // The sandbox project is not public.
+  const projectUrl = new URL(page.url());
+  const id = projectUrl.pathname.split("/").pop();
+  const other = await page.context().browser()!.newContext();
+  const stranger = await other.newPage();
+  expect((await stranger.goto(`/projects/${id}`))?.status()).toBe(404);
+  await other.close();
+});
+
+test("two people agree on a deal and the client reaches the payment step", async ({ browser }) => {
+  const title = `Brand refresh ${run}`;
+  const clientContext = await browser.newContext();
+  const client = await clientContext.newPage();
+  await signUp(client, "Harbor Cafe", `deal-client-${run}@example.com`);
+  await completeProfile(client, { country: "Türkiye", hiring: true });
+  await fillProject(client, title);
+  await client.getByRole("button", { name: "Publish project" }).click();
+  await expect(client).toHaveURL(/\/console\/projects\/[0-9a-f-]{36}$/);
+  const workspace = new URL(client.url()).pathname;
+
+  const providerContext = await browser.newContext();
+  const provider = await providerContext.newPage();
+  await signUp(provider, "Mina Park", `deal-provider-${run}@example.com`);
+  await completeProfile(provider, { country: "Brazil", services: true });
+  await provider.goto(workspace);
+  await provider.getByLabel("Your price (USD)").fill("900");
+  await provider.getByLabel("Days to deliver").fill("10");
+  await provider.getByLabel("How you would do it").fill("Two rounds of concepts, then the final files and a short style guide.");
+  await provider.getByRole("button", { name: "Send proposal" }).click();
+  await expect(provider).toHaveURL(/sent=1/);
+
+  await client.goto(workspace);
+  await expect(client.getByText("Mina Park").first()).toBeVisible();
+  await client.getByRole("button", { name: "Accept and create agreement" }).click();
+  await expect(client.getByText(/Client accepted/)).toBeVisible();
+  // Nobody can pay until the provider has confirmed the same version.
+  await expect(client.getByRole("button", { name: "Use a demo wallet" })).toHaveCount(0);
+
+  await provider.goto(workspace);
+  await provider.getByRole("button", { name: "Accept these terms" }).click();
+  await expect(provider.getByText(/Provider accepted/)).toBeVisible();
+  // Only the client pays; the provider is asked for a wallet to be paid to.
+  await expect(provider.getByRole("button", { name: "Use a demo wallet" })).toHaveCount(0);
+  await expect(provider.getByRole("link", { name: "Link a payout wallet" })).toBeVisible();
+
+  // Without a proven payout wallet there is nowhere to send money, so paying stays closed.
+  await client.goto(workspace);
+  await expect(client.getByText(/Provider accepted/)).toBeVisible();
+  await expect(client.getByText(/has not linked a wallet/)).toBeVisible();
+  await expect(client.getByRole("button", { name: "Use a demo wallet" })).toHaveCount(0);
+  await Promise.all([clientContext.close(), providerContext.close()]);
 });

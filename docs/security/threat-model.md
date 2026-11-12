@@ -16,3 +16,13 @@ This is a working list, not a completed review. It covers what exists today.
 | Account takeover by email | Not handled | Email verification and password reset are not built |
 
 Payments, wallets and smart contracts are not implemented, so their threats (recipient substitution, issuer spoofing, double submission) are not yet addressed in code. They must be covered before any payment feature ships, on testnet first.
+
+## Payments and demo mode (added with the second slice)
+
+- **Tampered transaction.** The payer could sign something other than what was shown. The server compares the signed envelope's hash with the one it prepared and checks the payer's signature before submitting; anything else is rejected.
+- **Fake "paid" state.** Only a successful transaction read back from Horizon, matching destination, asset, issuer, amount and memo, marks an agreement paid. Client callbacks are ignored as proof.
+- **Double payment.** One live payment per agreement (unique index) and a unique transaction hash; preparing again replaces an unsigned request.
+- **Wrong payee.** A provider's payout address is only accepted after they sign an ownership challenge (never submitted to the network). Demo providers share one fixed testnet account whose secret was discarded.
+- **Demo wallet.** Its secret lives in the visitor's browser storage. It is safe only because testnet funds are worthless; it must not exist on mainnet. XSS would expose it, another reason it stays testnet-only.
+- **Guest abuse.** Guest projects are sandboxed from public listings. Still open: rate limiting on demo entry and Friendbot use, and cleanup of old guest data.
+- **Open items:** email verification, rate limiting, managed Postgres with backups, CSP headers, a security review before any mainnet step.

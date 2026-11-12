@@ -4,20 +4,29 @@
 
 Stelink connects freelancers and small businesses to real work, with clear agreements and USDC settlement on Stellar. It is an independent project built on Stellar and is not affiliated with the Stellar Development Foundation.
 
-> **Status: pre-release.** This repository is early. No payments move through Stelink yet and there is no token.
+> **Status: pre-release, Stellar testnet only.** Payments use test funds with no real value. Nothing runs on mainnet and there is no token.
+
+## Try it
+
+Open https://stelink.app and press **Enter demo**. No sign-up or wallet install is needed: post the sample project, accept a proposal from a demo provider, connect a testnet wallet, sign the payment and verify the transaction on a public explorer. Demo profiles and projects are sample data and are labelled "demo" everywhere.
 
 ## What works today
 
 | Area | State |
 | --- | --- |
-| Accounts (email and password), sessions, sign out | Working, tested |
-| Profiles: roles, country, time zone, languages, skills | Working, tested |
+| Accounts (email and password), guest demo sessions, sign out | Working, tested |
+| Profiles: roles, city, country, time zone, languages, skills | Working, tested |
 | Projects: create, edit, draft, publish, close | Working, tested |
-| Discovery: globe view, text search, category filter, shareable project page | Working, tested |
-| Proposals and versioned agreements | Not built yet |
-| Explainable matching | Not built yet |
-| USDC payments on Stellar testnet | Not built yet |
+| Discovery: zoomable globe, fly-to-city search, text search, category filter | Working, tested |
+| Explainable matching (deterministic, every point listed) | Working, tested |
+| Proposals and agreements accepted by both sides | Working, tested |
+| USDC payments on Stellar testnet, signed by the payer, confirmed from the ledger | Working, tested against testnet |
+| Payout wallet linking by signed ownership proof, USDC trustline setup | Working with the demo wallet; Freighter path not yet verified in a real browser extension |
+| Messaging, email verification, reputation | Not built yet |
 | Soroban milestone payments | Not built yet, needs a security review first |
+| Mainnet | Not started, needs legal and security review |
+
+How a payment works: the server builds the transaction (a direct USDC payment, or a strict-receive path payment from XLM when the payer holds no USDC), the payer reviews and signs it in their own wallet, the server checks the signed transaction is byte-for-byte the one it prepared, submits it, and only marks the agreement paid after reading the result back from Horizon. Stelink never holds keys and never signs or starts a payment.
 
 `PROJECT_SPEC.md` is the product brief. It describes the plan, not what exists.
 

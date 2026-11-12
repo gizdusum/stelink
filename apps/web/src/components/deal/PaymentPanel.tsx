@@ -1,0 +1,355 @@
+"use client";
+
+import type { AccountSummary } from "@stelink/stellar";
+import { displayAmount } from "@stelink/stellar/amounts";
+import { EXPLORER, FAUCETS, TESTNET } from "@stelink/stellar/config";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  preparePaymentAction,
+  refreshPaymentAction,
+  submitPaymentAction,
+  walletStatusAction,
+} from "@/app/actions/payments";
+import type { PaymentView } from "@/lib/payment-view";
+import {
+  connectDemoWallet,
+  connectFreighter,
+  fundWithFriendbot,
+  shortKey,
+  signTransaction,
+  WalletError,
+  type ConnectedWallet,
+} from "@/lib/wallet";
+
+type Props = {
+  agreementId: string;
+  projectId: string;
+  payeeName: string;
+  payeeIsDemo: boolean;
+  /** The latest payment for this agreement, as the server knows it. */
+  initialPayment: PaymentView | null;
+};
+
+type Busy = null | "connect" | "fund" | "prepare" | "sign" | "send";
+
+const BUSY_LABEL: Record<Exclude<Busy, null>, string> = {
+  connect: "Connecting wallet…",
+  fund: "Asking the testnet faucet for test XLM…",
+  prepare: "Preparing the payment and checking the exchange rate…",
+  sign: "Waiting for your signature…",
+  send: "Sending to the Stellar testnet and waiting for the ledger…",
+};
+
+const stroopsToXlm = (stroops: string) => (Number(stroops) / 10_000_000).toFixed(5);
+
+/** The payer's side of a payment: connect, review, sign, then watch it settle. */
+export function PaymentPanel({ agreementId, projectId, payeeName, payeeIsDemo, initialPayment }: Props) {
+  const router = useRouter();
+  const [wallet, setWallet] = useState<ConnectedWallet | null>(null);
+  const [account, setAccount] = useState<AccountSummary | null>(null);
+  const [payment, setPayment] = useState<PaymentView | null>(initialPayment);
+  const [busy, setBusy] = useState<Busy>(null);
+  const [error, setError] = useState<string | null>(null);
+  const statusRef = useRef<HTMLParagraphElement>(null);
+
+  const state = payment?.state ?? null;
+  const settled = state === "confirmed";
+  const inFlight = state === "submitted";
+  // An unsigned request from an earlier visit is not resumed; the payer reviews a fresh one.
+  const review = state === "awaiting_wallet" && wallet?.publicKey === payment?.payerPublicKey ? payment : null;
+
+  const loadAccount = useCallback(async (publicKey: string) => {
+    const result = await walletStatusAction(publicKey);
+    if (!result.ok) throw new WalletError(result.message);
+    setAccount(result.data);
+    return result.data;
+  }, []);
+
+  async function run(kind: Exclude<Busy, null>, task: () => Promise<void>) {
+    setBusy(kind);
+    setError(null);
+    try {
+      await task();
+    } catch (cause) {
+      setError(cause instanceof WalletError ? cause.message : "Something went wrong. Nothing was charged. Try again.");
+      if (!(cause instanceof WalletError)) console.error(cause);
+    } finally {
+      setBusy(null);
+      statusRef.current?.focus();
+    }
+  }
+
+  const connect = (kind: "demo" | "freighter") =>
+    run("connect", async () => {
+      const connected = kind === "demo" ? await connectDemoWallet() : await connectFreighter();
+      setWallet(connected);
+      setPayment((current) => (current?.state === "awaiting_wallet" ? null : current));
+      const summary = await loadAccount(connected.publicKey);
+      // A brand-new demo wallet is funded straight away so the visitor is not stopped by an empty account.
+      if (kind === "demo" && !summary.exists) {
+        setBusy("fund");
+        await fundWithFriendbot(connected.publicKey);
+        await loadAccount(connected.publicKey);
+      }
+    });
+
+  const fund = () =>
+    run("fund", async () => {
+      if (!wallet) return;
+      await fundWithFriendbot(wallet.publicKey);
+      await loadAccount(wallet.publicKey);
+    });
+
+  const prepare = () =>
+    run("prepare", async () => {
+      if (!wallet) return;
+      const result = await preparePaymentAction(agreementId, wallet.publicKey);
+      if (!result.ok) throw new WalletError(result.message);
+      setPayment(result.data);
+    });
+
+  const signAndSend = () =>
+    run("sign", async () => {
+      if (!wallet || !review) return;
+      const signed = await signTransaction(wallet, review.unsignedXdr);
+      setBusy("send");
+      const result = await submitPaymentAction(review.id, signed, projectId);
+      if (!result.ok) throw new WalletError(result.message);
+      setPayment(result.data);
+      if (result.data.state === "confirmed") router.refresh();
+      void loadAccount(wallet.publicKey).catch(() => undefined);
+    });
+
+  // While a payment is in flight, keep asking the ledger until it settles.
+  useEffect(() => {
+    if (!inFlight) return;
+    let stopped = false;
+    let attempts = 0;
+    const timer = window.setInterval(async () => {
+      attempts++;
+      const result = await refreshPaymentAction(agreementId, projectId);
+      if (stopped || !result.ok || !result.data) return;
+      setPayment(result.data);
+      if (result.data.state !== "submitted") {
+        window.clearInterval(timer);
+        router.refresh();
+      } else if (attempts > 120) {
+        window.clearInterval(timer);
+      }
+    }, 3000);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+    };
+  }, [inFlight, agreementId, projectId, router]);
+
+  if (settled && payment) return <Receipt payment={payment} payeeName={payeeName} />;
+
+  const needsFunding = wallet && account && !account.exists;
+
+  return (
+    <div className="pay">
+      <p className="pay-status" role="status" aria-live="polite" tabIndex={-1} ref={statusRef}>
+        {busy ? (
+          <>
+            <span className="pulse" aria-hidden="true" /> {BUSY_LABEL[busy]}
+          </>
+        ) : inFlight ? (
+          <>
+            <span className="pulse" aria-hidden="true" /> Sent. Waiting for the ledger to confirm…
+          </>
+        ) : null}
+      </p>
+
+      {error && (
+        <p className="notice notice-error" role="alert">
+          {error}
+        </p>
+      )}
+      {!busy && (state === "failed" || state === "expired") && payment && (
+        <p className="notice notice-error" role="alert">
+          {payment.failureReason ?? "That payment did not go through. Nothing was charged."}
+        </p>
+      )}
+
+      {inFlight && payment ? (
+        <p className="pay-note">
+          Transaction{" "}
+          <a href={EXPLORER.tx(payment.txHash)} target="_blank" rel="noreferrer noopener" className="mono">
+            {payment.txHash.slice(0, 10)}…
+          </a>{" "}
+          was sent. This page updates by itself.
+        </p>
+      ) : !wallet ? (
+        <div className="pay-step">
+          <h4>1. Connect a testnet wallet</h4>
+          <p className="pay-note">
+            You sign the payment yourself. Stelink never sees a secret key and cannot move funds for you.
+          </p>
+          <div className="pay-choices">
+            <button type="button" className="btn btn-primary" onClick={() => connect("demo")} disabled={busy !== null}>
+              Use a demo wallet
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={() => connect("freighter")} disabled={busy !== null}>
+              Connect Freighter
+            </button>
+          </div>
+          <p className="pay-fine">
+            The demo wallet is a throwaway testnet account created in this browser and funded by Friendbot. No install
+            needed.{" "}
+            <a href={FAUCETS.freighter} target="_blank" rel="noreferrer noopener">
+              Get Freighter
+            </a>
+          </p>
+        </div>
+      ) : (
+        <>
+          <div className="pay-wallet">
+            <div>
+              <span className="eyebrow">{wallet.kind === "demo" ? "Demo wallet" : "Freighter"} · Testnet</span>
+              <a href={EXPLORER.account(wallet.publicKey)} target="_blank" rel="noreferrer noopener" className="mono pay-key">
+                {shortKey(wallet.publicKey)}
+              </a>
+            </div>
+            <dl>
+              <div>
+                <dt>XLM</dt>
+                <dd className="mono">{account?.exists ? displayAmount(account.xlm) : "0"}</dd>
+              </div>
+              <div>
+                <dt>USDC</dt>
+                <dd className="mono">{account?.exists && account.usdc ? displayAmount(account.usdc) : "0"}</dd>
+              </div>
+            </dl>
+            <button
+              type="button"
+              className="pay-link"
+              onClick={() => {
+                setWallet(null);
+                setAccount(null);
+                setError(null);
+              }}
+              disabled={busy !== null}
+            >
+              Change
+            </button>
+          </div>
+
+          {needsFunding ? (
+            <div className="pay-step">
+              <h4>This wallet has no testnet account yet</h4>
+              <p className="pay-note">Friendbot, the testnet faucet, will create it with 10,000 test XLM. It is free.</p>
+              <button type="button" className="btn btn-primary" onClick={fund} disabled={busy !== null}>
+                Get test XLM from Friendbot
+              </button>
+            </div>
+          ) : !review ? (
+            <div className="pay-step">
+              <h4>2. Review the payment</h4>
+              <p className="pay-note">
+                We will work out the exact transaction and show it to you before anything is signed.
+              </p>
+              <button type="button" className="btn btn-primary" onClick={prepare} disabled={busy !== null}>
+                Review payment
+              </button>
+            </div>
+          ) : (
+            <div className="pay-step">
+              <h4>3. Check and sign</h4>
+              <dl className="pay-summary">
+                <div>
+                  <dt>{payeeName} receives</dt>
+                  <dd className="mono pay-big">
+                    {displayAmount(review.amount)} {review.assetCode}
+                  </dd>
+                </div>
+                <div>
+                  <dt>You pay</dt>
+                  <dd className="mono">
+                    {review.mode === "path" && review.sendMax
+                      ? `at most ${displayAmount(review.sendMax)} XLM`
+                      : `${displayAmount(review.amount)} ${review.assetCode}`}
+                  </dd>
+                </div>
+                <div>
+                  <dt>To</dt>
+                  <dd>
+                    <a href={EXPLORER.account(review.payeePublicKey)} target="_blank" rel="noreferrer noopener" className="mono">
+                      {shortKey(review.payeePublicKey)}
+                    </a>
+                    {payeeIsDemo ? " · demo payout account" : ""}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Asset issuer</dt>
+                  <dd className="mono">{shortKey(review.assetIssuer)} · Circle testnet</dd>
+                </div>
+                <div>
+                  <dt>Network fee</dt>
+                  <dd className="mono">up to {stroopsToXlm(review.feeStroops)} XLM</dd>
+                </div>
+                <div>
+                  <dt>Network</dt>
+                  <dd>{TESTNET.label} · reference {review.memo}</dd>
+                </div>
+              </dl>
+              {review.mode === "path" && (
+                <p className="pay-fine">
+                  Your wallet holds no test USDC, so your test XLM is converted on Stellar&apos;s built-in exchange in the
+                  same transaction. The recipient still gets the exact USDC amount, or nothing happens at all.
+                </p>
+              )}
+              <div className="pay-choices">
+                <button type="button" className="btn btn-primary" onClick={signAndSend} disabled={busy !== null}>
+                  Sign and send
+                </button>
+                <button type="button" className="btn btn-ghost" onClick={() => setPayment(null)} disabled={busy !== null}>
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+export function Receipt({ payment, payeeName }: { payment: PaymentView; payeeName: string }) {
+  return (
+    <div className="pay pay-receipt">
+      <span className="chip chip-accent chip-dot">Paid · confirmed on the ledger</span>
+      <p className="mono pay-big">
+        {displayAmount(payment.amount)} {payment.assetCode}
+      </p>
+      <dl className="pay-summary">
+        <div>
+          <dt>To</dt>
+          <dd>
+            {payeeName} ·{" "}
+            <a href={EXPLORER.account(payment.payeePublicKey)} target="_blank" rel="noreferrer noopener" className="mono">
+              {shortKey(payment.payeePublicKey)}
+            </a>
+          </dd>
+        </div>
+        <div>
+          <dt>From</dt>
+          <dd className="mono">{shortKey(payment.payerPublicKey)}</dd>
+        </div>
+        <div>
+          <dt>Ledger</dt>
+          <dd className="mono">{payment.ledger ?? "—"}</dd>
+        </div>
+        <div>
+          <dt>Network</dt>
+          <dd>{TESTNET.label}</dd>
+        </div>
+      </dl>
+      <a href={EXPLORER.tx(payment.txHash)} target="_blank" rel="noreferrer noopener" className="btn btn-ghost btn-sm">
+        Verify on Stellar Expert ↗
+      </a>
+      <p className="pay-fine mono">{payment.txHash}</p>
+    </div>
+  );
+}

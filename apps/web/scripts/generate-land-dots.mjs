@@ -1,15 +1,21 @@
-// Samples the land mass on an even grid and writes the points the globe draws.
+// Generates the two data files the globe draws:
+//   land-dots.generated.json  evenly spaced points on land
+//   borders.generated.json    coastlines and country borders as line strings
+// Source: world-atlas (Natural Earth, public domain).
 // Run with: pnpm --filter @stelink/web generate:globe
 import { readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { geoContains } from "d3-geo";
-import { feature } from "topojson-client";
+import { feature, mesh } from "topojson-client";
 
 const require = createRequire(import.meta.url);
-const topology = JSON.parse(readFileSync(require.resolve("world-atlas/land-110m.json"), "utf8"));
-const land = feature(topology, topology.objects.land);
+const read = (file) => JSON.parse(readFileSync(require.resolve(`world-atlas/${file}`), "utf8"));
+const out = (name) => new URL(`../src/components/globe/${name}`, import.meta.url);
 
-const STEP = 1.7; // degrees of latitude between rows
+const landTopology = read("land-110m.json");
+const land = feature(landTopology, landTopology.objects.land);
+
+const STEP = 1.2; // degrees of latitude between rows
 const points = [];
 for (let lat = -58; lat <= 84; lat += STEP) {
   // Fewer columns near the poles keeps the dot density even on the sphere.
@@ -19,9 +25,12 @@ for (let lat = -58; lat <= 84; lat += STEP) {
     if (geoContains(land, [lng, lat])) points.push(Math.round(lng * 10) / 10, Math.round(lat * 10) / 10);
   }
 }
+writeFileSync(out("land-dots.generated.json"), JSON.stringify(points));
 
-writeFileSync(
-  new URL("../src/components/globe/land-dots.generated.json", import.meta.url),
-  JSON.stringify(points),
+const countries = read("countries-110m.json");
+const lines = mesh(countries, countries.objects.countries).coordinates.map((line) =>
+  line.flatMap(([lng, lat]) => [Math.round(lng * 100) / 100, Math.round(lat * 100) / 100]),
 );
-console.log(`wrote ${points.length / 2} land dots`);
+writeFileSync(out("borders.generated.json"), JSON.stringify(lines));
+
+console.log(`wrote ${points.length / 2} land dots and ${lines.length} border lines (${lines.reduce((n, l) => n + l.length / 2, 0)} points)`);

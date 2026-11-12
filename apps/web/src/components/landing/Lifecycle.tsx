@@ -4,13 +4,13 @@ export type LifecycleStep = { label: string; color: string; state: "live" | "soo
 
 export const LIFECYCLE: LifecycleStep[] = [
   { label: "Discover", color: "var(--amber)", state: "live" },
-  { label: "Match", color: "var(--coral)", state: "soon" },
-  { label: "Agree", color: "var(--violet)", state: "soon" },
-  { label: "Approve", color: "var(--teal)", state: "soon" },
-  { label: "Get paid", color: "var(--mint)", state: "soon" },
+  { label: "Match", color: "var(--coral)", state: "live" },
+  { label: "Agree", color: "var(--violet)", state: "live" },
+  { label: "Approve", color: "var(--teal)", state: "live" },
+  { label: "Get paid", color: "var(--mint)", state: "live" },
 ];
 
-/** The five steps of a Stelink deal. Steps that are not built yet are drawn hollow. */
+/** The five steps of a Stelink deal. A step that is not built yet would be drawn hollow. */
 export function Lifecycle({ className }: { className?: string }) {
   const summary = LIFECYCLE.map((step) => `${step.label}${step.state === "soon" ? " (planned)" : ""}`).join(", ");
   return (

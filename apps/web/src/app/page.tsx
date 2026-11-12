@@ -1,8 +1,10 @@
 import Link from "next/link";
+import { DemoButton } from "@/components/landing/DemoButton";
 import { Footer } from "@/components/landing/Footer";
 import { HeroGlobe } from "@/components/landing/HeroGlobe";
 import { Lifecycle } from "@/components/landing/Lifecycle";
 import { Nav } from "@/components/landing/Nav";
+import { RiverBackground } from "@/components/landing/RiverBackground";
 import { Typewriter } from "@/components/landing/Typewriter";
 import { getViewer } from "@/server/session";
 
@@ -10,27 +12,31 @@ const STEPS = [
   {
     n: "01",
     title: "Post or find real work",
-    body: "A client describes a project with a scope, a budget and a deadline. Providers browse open work on a live globe and filter by what they do.",
-    state: "Live",
+    body: "A client describes a project with a scope, a budget and a deadline. Providers explore open work on a live globe, fly to a city and filter by what they do.",
   },
   {
     n: "02",
     title: "Get matched, with reasons",
-    body: "Stelink suggests people and projects that fit, and says why in plain words. You can always search by hand. Suggestions never decide for you.",
-    state: "Next",
+    body: "Stelink ranks people by what they and you actually wrote: skills, field, languages, time zones. Every point is listed, and you can always search by hand.",
   },
   {
     n: "03",
     title: "Agree on one clear version",
-    body: "Scope, price and dates live in a single agreement that both sides accept. Any change creates a new version, so nobody argues about what was said.",
-    state: "Next",
+    body: "Price, scope and delivery time live in a single agreement that both sides accept. The asset and its issuer are pinned at that moment, so nothing can be swapped later.",
   },
   {
     n: "04",
     title: "Approve the payment yourself",
-    body: "The payer reviews the amount and the recipient, then signs in their own wallet. Stelink never holds keys and no payment moves without that signature.",
-    state: "Planned",
+    body: "The payer reviews the exact transaction, then signs it in their own wallet. Stelink never holds keys, and confirms the result by reading the public ledger.",
   },
+];
+
+const DEMO_STEPS = [
+  "Enter the demo. No email, no password, no install.",
+  "Post the sample project. Demo providers reply with proposals right away.",
+  "Accept one. That creates the agreement both sides are bound to.",
+  "Connect a testnet wallet, review the transaction and sign it.",
+  "Open the transaction on a public explorer and check it yourself.",
 ];
 
 const STELLAR = [
@@ -44,7 +50,7 @@ const STELLAR = [
   },
   {
     title: "Dollars, not volatility",
-    body: "Payments use USDC, a dollar stablecoin issued on Stellar. Stelink has no token of its own and never will.",
+    body: "Agreements are priced in USDC. If the payer holds another asset, Stellar's built-in exchange converts it in the same transaction and the recipient still receives the exact amount.",
   },
   {
     title: "Verifiable by anyone",
@@ -53,21 +59,24 @@ const STELLAR = [
 ];
 
 const STATUS = [
-  { label: "Accounts and profiles", state: "live" },
-  { label: "Project posting and editing", state: "live" },
-  { label: "Discovery on the globe, search and filters", state: "live" },
-  { label: "Proposals and versioned agreements", state: "next" },
-  { label: "Explainable matching", state: "next" },
-  { label: "USDC payments on Stellar testnet", state: "planned" },
-  { label: "Milestone payments with Soroban", state: "later" },
+  { label: "Accounts, profiles and a no-signup demo", state: "live" },
+  { label: "Project posting, discovery on the globe, city search", state: "live" },
+  { label: "Explainable matching and proposals", state: "live" },
+  { label: "Agreements accepted by both sides", state: "live" },
+  { label: "USDC payments on Stellar testnet, verified on the ledger", state: "live" },
+  { label: "Messaging, email verification, reputation", state: "next" },
+  { label: "Milestone payments with Soroban, after a security review", state: "later" },
+  { label: "Mainnet and real funds, after legal and security review", state: "later" },
 ] as const;
 
-const STATE_LABEL = { live: "Live", next: "Building next", planned: "Planned", later: "Later" } as const;
+const STATE_LABEL = { live: "Live on testnet", next: "Building next", planned: "Planned", later: "Later" } as const;
 
 export default async function LandingPage() {
   const viewer = await getViewer();
   return (
     <div className="lp">
+      <RiverBackground className="lp-river" />
+      <div className="lp-veil" aria-hidden="true" />
       <Nav signedIn={Boolean(viewer)} />
 
       <main id="main">
@@ -75,7 +84,7 @@ export default async function LandingPage() {
           <div className="lp-hero-text">
             <span className="chip chip-accent lp-hero-chip">
               <span className="pulse" aria-hidden="true" />
-              In development · testnet first
+              Live on Stellar testnet
             </span>
             <h1 className="lp-h1">
               Find work<span className="dot">.</span>
@@ -89,14 +98,26 @@ export default async function LandingPage() {
               text="Stelink connects freelancers and small businesses to real work, then settles it in dollars on Stellar."
             />
             <div className="lp-cta">
-              <Link href={viewer ? "/console" : "/sign-up"} className="btn btn-primary">
-                {viewer ? "Open the console" : "Create an account"}
-              </Link>
-              <Link href="/#how" className="btn btn-ghost">
+              {viewer ? (
+                <Link href="/console" className="btn btn-primary btn-lg">
+                  Open the console
+                </Link>
+              ) : (
+                <DemoButton className="btn btn-primary btn-lg">Enter the demo</DemoButton>
+              )}
+              <Link href="/#how" className="btn btn-ghost btn-lg">
                 See how it works
               </Link>
             </div>
-            <p className="lp-tag">Built on Stellar · Designed for a borderless world</p>
+            <p className="lp-tag">
+              No sign-up needed · test funds only
+              {!viewer && (
+                <>
+                  {" · "}
+                  <Link href="/sign-up">or create an account</Link>
+                </>
+              )}
+            </p>
           </div>
           <div className="lp-hero-visual">
             <HeroGlobe />
@@ -105,8 +126,38 @@ export default async function LandingPage() {
 
         <div className="lp-flow-band">
           <Lifecycle />
-          <p className="lp-flow-note">Filled steps work today. Hollow steps are on the roadmap.</p>
+          <p className="lp-flow-note">Built on Stellar · Designed for a borderless world</p>
         </div>
+
+        <section id="demo" className="lp-section">
+          <div className="lp-demo">
+            <header className="lp-section-head">
+              <span className="eyebrow">Try it in two minutes</span>
+              <h2>The whole journey, end to end, with test funds.</h2>
+              <p>
+                The demo runs on the real product and the real Stellar testnet. The people who answer you are sample
+                profiles, and they are labelled as demo everywhere.
+              </p>
+              {viewer ? (
+                <Link href="/console" className="btn btn-primary">
+                  Open the console
+                </Link>
+              ) : (
+                <DemoButton>Enter the demo</DemoButton>
+              )}
+            </header>
+            <ol className="lp-demo-steps">
+              {DEMO_STEPS.map((step, index) => (
+                <li key={step}>
+                  <span className="mono" aria-hidden="true">
+                    {String(index + 1).padStart(2, "0")}
+                  </span>
+                  {step}
+                </li>
+              ))}
+            </ol>
+          </div>
+        </section>
 
         <section id="how" className="lp-section">
           <header className="lp-section-head">
@@ -122,7 +173,7 @@ export default async function LandingPage() {
               <li key={step.n} className="lp-step">
                 <div className="lp-step-top">
                   <span className="mono lp-step-n">{step.n}</span>
-                  <span className={`chip ${step.state === "Live" ? "chip-accent chip-dot" : ""}`}>{step.state}</span>
+                  <span className="chip chip-accent chip-dot">Live</span>
                 </div>
                 <h3>{step.title}</h3>
                 <p>{step.body}</p>
@@ -137,7 +188,7 @@ export default async function LandingPage() {
             <h2>A payment network built for moving money, not speculation.</h2>
             <p>
               Stelink is designed around Stellar for the part that has to be boring and reliable: the money. You stay in
-              control of your wallet from start to finish.
+              control of your wallet from start to finish, and Stelink has no token of its own.
             </p>
           </header>
           <div className="lp-grid">
@@ -151,8 +202,7 @@ export default async function LandingPage() {
           <div className="lp-principle">
             <span className="eyebrow">The rule we will not break</span>
             <p>
-              AI can suggest. Only you can approve. No payment is ever started, signed or sent by software on your
-              behalf.
+              Software can suggest. Only you can approve. No payment is ever started, signed or sent on your behalf.
             </p>
           </div>
         </section>
@@ -162,8 +212,8 @@ export default async function LandingPage() {
             <span className="eyebrow">Where we are</span>
             <h2>An honest status board.</h2>
             <p>
-              Stelink is early. Here is exactly what works today and what does not, so you never have to guess from a
-              landing page.
+              Stelink is early and runs on testnet only. Here is exactly what works today and what does not, so you
+              never have to guess from a landing page.
             </p>
           </header>
           <ul className="lp-status">
@@ -181,10 +231,14 @@ export default async function LandingPage() {
           <h2>
             Skills should meet opportunity<span className="dot">.</span>
           </h2>
-          <p>Create a profile, post a project or look around. It takes two minutes and no wallet.</p>
-          <Link href={viewer ? "/console" : "/sign-up"} className="btn btn-primary">
-            {viewer ? "Open the console" : "Get started"}
-          </Link>
+          <p>Walk through a full deal with test funds. It takes two minutes and no wallet install.</p>
+          {viewer ? (
+            <Link href="/console" className="btn btn-primary btn-lg">
+              Open the console
+            </Link>
+          ) : (
+            <DemoButton className="btn btn-primary btn-lg">Enter the demo</DemoButton>
+          )}
         </section>
       </main>
 

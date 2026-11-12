@@ -3,21 +3,38 @@
   position: relative;
   min-height: 100dvh;
   overflow-x: clip;
+  /* Shown before the water paints, and whenever WebGL is unavailable. */
   background:
-    radial-gradient(900px 560px at 82% -6%, rgba(34, 195, 201, 0.1), transparent 70%),
-    radial-gradient(700px 520px at 6% 14%, rgba(69, 230, 176, 0.05), transparent 70%),
-    linear-gradient(180deg, #05080a, var(--ink) 40%);
+    radial-gradient(900px 560px at 82% -6%, rgba(34, 195, 201, 0.12), transparent 70%),
+    radial-gradient(700px 520px at 6% 14%, rgba(69, 230, 176, 0.07), transparent 70%),
+    linear-gradient(180deg, #04090b, var(--ink) 40%);
+  isolation: isolate;
 }
-.lp::before {
-  content: "";
+/* The river: fixed behind everything so the page scrolls over moving water. */
+.river {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.lp-river {
+  position: fixed;
+  inset: 0;
+  z-index: -2;
+}
+/* A veil that keeps text readable: clear at the top, darker further down. */
+.lp-veil {
   position: absolute;
   inset: 0;
+  z-index: -1;
   pointer-events: none;
-  background-image:
-    linear-gradient(rgba(255, 255, 255, 0.022) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.022) 1px, transparent 1px);
-  background-size: 56px 56px;
-  mask-image: radial-gradient(ellipse 80% 55% at 50% 18%, #000 30%, transparent 78%);
+  background:
+    linear-gradient(180deg, rgba(5, 9, 11, 0.12) 0, rgba(5, 9, 11, 0.3) 760px, rgba(6, 10, 12, 0.72) 1500px, rgba(6, 10, 12, 0.8) 100%),
+    linear-gradient(rgba(255, 255, 255, 0.02) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
+  background-size:
+    auto,
+    56px 56px,
+    56px 56px;
 }
 
 .lp-nav {
@@ -144,7 +161,7 @@
   position: relative;
   aspect-ratio: 1;
   width: 100%;
-  max-width: 560px;
+  max-width: 620px;
   justify-self: center;
 }
 @media (max-width: 900px) {
@@ -358,13 +375,15 @@
 
 .lp-footer {
   border-top: 1px solid var(--line);
-  padding: 34px clamp(18px, 4vw, 40px) 28px;
-  background: #05080a;
+  padding: 30px clamp(18px, 4vw, 40px) 26px;
+  background: rgba(4, 7, 9, 0.9);
+  backdrop-filter: blur(6px);
 }
 .lp-footer-inner {
   display: flex;
+  align-items: center;
   justify-content: space-between;
-  gap: 32px;
+  gap: 24px;
   flex-wrap: wrap;
   max-width: 1160px;
   margin: 0 auto;
@@ -372,29 +391,89 @@
 .lp-footer-brand {
   font-size: 20px;
 }
-.lp-footer-inner p {
-  margin-top: 10px;
-  max-width: 44ch;
-  font-size: 13px;
-  color: var(--muted);
-}
-.lp-footer nav {
-  display: grid;
-  grid-template-columns: repeat(2, auto);
-  gap: 8px 28px;
-  align-content: start;
-  font-size: 13.5px;
-  color: var(--muted);
-}
-.lp-footer nav a:hover {
+.lp-footer-x {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 14px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 600;
   color: var(--text);
+  transition: border-color 0.15s ease;
+}
+.lp-footer-x span {
+  font-size: 16px;
+  line-height: 1;
+}
+.lp-footer-x:hover {
+  border-color: rgba(69, 230, 176, 0.55);
 }
 .lp-footer-fine {
   max-width: 1160px;
-  margin: 26px auto 0;
-  padding-top: 18px;
-  border-top: 1px solid var(--line);
-  font-family: var(--font-mono);
-  font-size: 11px;
+  margin: 20px auto 0;
+  font-size: 11.5px;
+  line-height: 1.6;
   color: var(--faint);
+}
+
+/* ---------- demo walkthrough ---------- */
+.lp-demo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: clamp(24px, 5vw, 64px);
+  align-items: center;
+  padding: clamp(22px, 4vw, 44px);
+  border: 1px solid rgba(69, 230, 176, 0.28);
+  border-radius: 22px;
+  background: linear-gradient(135deg, rgba(13, 28, 28, 0.82), rgba(8, 14, 17, 0.82));
+  backdrop-filter: blur(8px);
+}
+.lp-demo .lp-section-head {
+  margin-bottom: 0;
+}
+.lp-demo .lp-section-head .btn,
+.lp-demo .lp-section-head .demo-form .btn {
+  margin-top: 24px;
+}
+.lp-demo-steps {
+  display: grid;
+  gap: 1px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--line);
+  overflow: hidden;
+}
+.lp-demo-steps li {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  gap: 8px;
+  padding: 15px 16px;
+  background: rgba(8, 14, 17, 0.92);
+  font-size: 14.5px;
+  line-height: 1.45;
+  color: #cfdbd9;
+}
+.lp-demo-steps li span {
+  font-size: 12px;
+  line-height: 1.75;
+  color: var(--mint);
+}
+@media (max-width: 860px) {
+  .lp-demo {
+    grid-template-columns: 1fr;
+  }
+}
+.lp-tag a {
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.lp-tag a:hover {
+  color: var(--mint);
+}
+.lp-step,
+.lp-status-row {
+  background: rgba(10, 17, 20, 0.9);
 }

@@ -7,8 +7,9 @@ import { consoleHref } from "@/lib/format";
 import { formValues, type FormState } from "@/lib/form";
 import { getDb } from "@/server/db";
 import { isDomainError } from "@/server/domain/errors";
-import { closeProject, createProject, publishProject, updateProject } from "@/server/domain/projects";
-import { requireViewer } from "@/server/session";
+import { closeProject, updateProject } from "@/server/domain/projects";
+import { postProject, publishDraft } from "@/server/flows";
+import { requireViewer, type Viewer } from "@/server/session";
 
 function invalid(data: FormData, errors: Record<string, string>): FormState {
   return { errors, values: formValues(data), message: "Please fix the highlighted fields." };
@@ -22,14 +23,14 @@ export async function createProjectAction(_previous: FormState, data: FormData):
   const publish = data.get("intent") === "publish";
   let projectId: string;
   try {
-    const project = await createProject(await getDb(), viewer.id, parsed.data, { publish });
+    const project = await postProject(await getDb(), viewer, parsed.data, publish);
     projectId = project.id;
   } catch (error) {
     if (isDomainError(error)) return { values: formValues(data), message: error.message };
     throw error;
   }
   revalidatePath("/console");
-  redirect(consoleHref({ mode: "hire", p: projectId }));
+  redirect(publish ? `/console/projects/${projectId}` : consoleHref({ mode: "hire", p: projectId }));
 }
 
 export async function updateProjectAction(
@@ -54,13 +55,13 @@ export async function updateProjectAction(
 
 async function transition(
   data: FormData,
-  run: (db: Awaited<ReturnType<typeof getDb>>, actorId: string, projectId: string) => Promise<unknown>,
+  run: (db: Awaited<ReturnType<typeof getDb>>, viewer: Viewer, projectId: string) => Promise<unknown>,
 ): Promise<never> {
   const viewer = await requireViewer("/console?mode=hire");
   const projectId = String(data.get("projectId") ?? "");
   let notice = "";
   try {
-    await run(await getDb(), viewer.id, projectId);
+    await run(await getDb(), viewer, projectId);
   } catch (error) {
     if (!isDomainError(error)) throw error;
     notice = error.message;
@@ -72,9 +73,9 @@ async function transition(
 }
 
 export async function publishProjectAction(data: FormData): Promise<void> {
-  await transition(data, publishProject);
+  await transition(data, publishDraft);
 }
 
 export async function closeProjectAction(data: FormData): Promise<void> {
-  await transition(data, closeProject);
+  await transition(data, (db, viewer, projectId) => closeProject(db, viewer.id, projectId));
 }

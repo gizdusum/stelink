@@ -44,5 +44,5 @@ const arcs: GlobeArc[] = ROUTES.map(([from, to, color]) => ({
 }));
 
 export function HeroGlobe() {
-  return <Globe pins={pins} arcs={arcs} interactive={false} initialCenter={[18, 24]} />;
+  return <Globe pins={pins} arcs={arcs} interactive={false} seal initialCenter={[18, 24]} />;
 }

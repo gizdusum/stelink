@@ -3,6 +3,7 @@
 import { useActionState, useEffect, useRef } from "react";
 import { saveProfileAction } from "@/app/actions/profile";
 import { EMPTY_FORM } from "@/lib/form";
+import { CityPicker } from "./CityPicker";
 import { Field } from "./Field";
 import { SubmitButton } from "./SubmitButton";
 
@@ -10,11 +11,13 @@ type Option = { value: string; label: string };
 
 export function ProfileForm({
   initial,
+  initialCity,
   countries,
   timezones,
   isNew,
 }: {
   initial: Record<string, string>;
+  initialCity: { id: string; label: string } | null;
   countries: Option[];
   timezones: string[];
   isNew: boolean;
@@ -131,6 +134,11 @@ export function ProfileForm({
             </select>
           )}
         </Field>
+      </div>
+
+      <div className="city-field">
+        <CityPicker name="cityId" label="City (optional)" initial={initialCity} />
+        <span className="hint">Places you on the globe. Choosing a city also sets the country.</span>
       </div>
 
       <div className="form-row">

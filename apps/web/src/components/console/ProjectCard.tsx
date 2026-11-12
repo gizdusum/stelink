@@ -35,7 +35,8 @@ export function ProjectCard({
       <span className="ck-card-meta">
         {showStatus
           ? `${CATEGORY_LABELS[project.category]} · updated ${formatDate(project.updatedAt)}`
-          : `${project.clientName} · ${countryName(project.clientCountry)}`}
+          : `${project.clientName} · ${project.locationName ?? countryName(project.clientCountry)}`}
+        {project.isDemo ? " · demo" : ""}
       </span>
     </Link>
   );

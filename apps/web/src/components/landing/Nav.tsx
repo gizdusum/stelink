@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { DemoButton } from "./DemoButton";
 
 export function Nav({ signedIn }: { signedIn: boolean }) {
   return (
@@ -25,9 +26,7 @@ export function Nav({ signedIn }: { signedIn: boolean }) {
             <Link href="/sign-in" className="lp-nav-signin">
               Sign in
             </Link>
-            <Link href="/sign-up" className="btn btn-primary btn-sm">
-              Create account
-            </Link>
+            <DemoButton className="btn btn-primary btn-sm" />
           </>
         )}
       </nav>

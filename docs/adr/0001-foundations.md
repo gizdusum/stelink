@@ -22,3 +22,12 @@ Stelink started from a product brief with no application code. The first slice i
 - PGlite is single-connection. It is for development and tests only.
 - The auth `user.id` is a text id, so foreign keys to it are text; Stelink's own tables use UUIDs.
 - Project status transitions are `draft -> published -> closed`. Closing is final.
+
+## Addendum: demo, payments and brand (second slice)
+
+9. **Guest demo sessions.** "Enter demo" creates an anonymous Better Auth session with a ready-made profile. Projects posted by guests are sandboxed (`is_sandbox`) and visible only to their owner, so the public list is never filled with test posts. Seeded demo personas answer sandbox projects with generated proposals and confirm agreements; they are flagged `is_demo` and labelled in the UI. Demo clients accept proposals but never pay, because no software signs payments.
+10. **Two wallet options.** Freighter for people who have it, and a browser-only "demo wallet": a throwaway testnet keypair generated and kept in that browser's local storage and funded by Friendbot. It exists so reviewers can complete a payment without installing anything. It is testnet-only by construction and must be removed or gated before any mainnet work. The server never receives a secret key in either case.
+11. **Payments.** Asset is Circle's testnet USDC. If the payer holds USDC the transaction is a plain payment; otherwise a `pathPaymentStrictReceive` from XLM with a 2% send cap, so the recipient gets the exact amount or nothing happens. The server stores the expected hash, verifies the signed envelope against it, submits, and reconciles from Horizon. A client callback is never proof of settlement.
+12. **"Built on Stellar" as text, not the logo.** The globe carries an embossed typographic seal reading "Built on Stellar". The Stellar logo is not used: SDF's brand policy asks that the logo is not altered or made a dominant element of third-party products. The footer carries the required non-affiliation and trademark notices.
+13. **City data is bundled.** 1,712 cities (population 250k+) ship with the app; search is a local endpoint. No map or geocoding provider is called.
+14. **The first server deployment runs on PGlite** under a single systemd service. That is acceptable for a testnet demo and must move to managed Postgres with backups before real users.

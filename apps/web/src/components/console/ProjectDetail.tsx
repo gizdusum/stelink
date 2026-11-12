@@ -1,7 +1,7 @@
 import { CATEGORY_LABELS, formatBudgetRange, STATUS_LABELS } from "@stelink/shared";
 import Link from "next/link";
 import type { CSSProperties } from "react";
-import { closeProjectAction, publishProjectAction } from "@/app/actions/projects";
+import { publishProjectAction } from "@/app/actions/projects";
 import { SubmitButton } from "@/components/forms/SubmitButton";
 import { CATEGORY_COLORS, STATUS_COLORS } from "@/lib/colors";
 import { countryName, formatDate } from "@/lib/format";
@@ -27,6 +27,8 @@ export function ProjectDetail({
         <span className="chip chip-accent" style={{ "--c": STATUS_COLORS[project.status] } as CSSProperties}>
           {STATUS_LABELS[project.status]}
         </span>
+        {project.isDemo && <span className="chip">Demo</span>}
+        {project.isSandbox && <span className="chip">Sandbox</span>}
       </div>
       <Heading id="detail-title" className="ck-detail-title">
         {project.title}
@@ -48,7 +50,9 @@ export function ProjectDetail({
         <div>
           <dt>Location</dt>
           <dd>
-            {countryName(project.clientCountry)}
+            {project.locationName && project.locationName !== countryName(project.clientCountry)
+              ? `${project.locationName}, ${countryName(project.clientCountry)}`
+              : countryName(project.clientCountry)}
             {project.remoteOk ? " · remote OK" : ""}
           </dd>
         </div>
@@ -71,44 +75,36 @@ export function ProjectDetail({
       <h3 className="eyebrow ck-detail-sub">The brief</h3>
       <p className="ck-detail-body">{project.description}</p>
 
-      {isOwner ? (
-        <div className="ck-detail-actions">
-          {project.status !== "closed" && (
-            <Link href={`/console/projects/${project.id}/edit`} className="btn btn-ghost btn-sm">
-              Edit
+      {variant === "rail" &&
+        (isOwner ? (
+          <div className="ck-detail-actions">
+            <Link href={`/console/projects/${project.id}`} className="btn btn-primary btn-sm">
+              Open workspace
             </Link>
-          )}
-          {project.status === "draft" && (
-            <form action={publishProjectAction}>
-              <input type="hidden" name="projectId" value={project.id} />
-              <SubmitButton className="btn btn-primary btn-sm" pendingLabel="Publishing…">
-                Publish
-              </SubmitButton>
-            </form>
-          )}
-          {project.status === "published" && (
-            <form action={closeProjectAction}>
-              <input type="hidden" name="projectId" value={project.id} />
-              <SubmitButton className="btn btn-danger btn-sm" pendingLabel="Closing…">
-                Close project
-              </SubmitButton>
-            </form>
-          )}
-          {project.status === "draft" && <p className="ck-detail-note">Drafts are visible only to you.</p>}
-          {project.status === "closed" && (
-            <p className="ck-detail-note">This project is closed. Closing is final; post a new one to hire again.</p>
-          )}
-        </div>
-      ) : (
-        <div className="ck-next">
-          <span className="eyebrow">What happens next</span>
-          <p>
-            Sending a proposal is the next feature we are building. For now you can read the full brief and share this
-            page.
-          </p>
-        </div>
-      )}
-      {variant === "rail" && project.status !== "draft" && (
+            {project.status === "draft" && (
+              <form action={publishProjectAction}>
+                <input type="hidden" name="projectId" value={project.id} />
+                <SubmitButton className="btn btn-ghost btn-sm" pendingLabel="Publishing…">
+                  Publish
+                </SubmitButton>
+              </form>
+            )}
+            <p className="ck-detail-note">
+              {project.status === "draft"
+                ? "Drafts are visible only to you."
+                : project.status === "closed"
+                  ? "This project is closed. Closing is final; post a new one to hire again."
+                  : "Proposals, the agreement and payment live in the workspace."}
+            </p>
+          </div>
+        ) : project.status === "published" ? (
+          <div className="ck-detail-actions">
+            <Link href={`/console/projects/${project.id}`} className="btn btn-primary btn-sm">
+              View and send a proposal
+            </Link>
+          </div>
+        ) : null)}
+      {variant === "rail" && project.status !== "draft" && !project.isSandbox && (
         <Link href={`/projects/${project.id}`} className="ck-detail-link">
           Open shareable page →
         </Link>

@@ -12,7 +12,7 @@ export function countryName(code: string): string {
   return findCountry(code)?.name ?? code;
 }
 
-type ConsoleParams = { mode?: "work" | "hire"; q?: string; category?: string; p?: string };
+type ConsoleParams = { mode?: "work" | "hire"; q?: string; category?: string; city?: string; p?: string };
 
 /** Builds a console URL, leaving out defaults so links stay short and shareable. */
 export function consoleHref(params: ConsoleParams): string {
@@ -20,6 +20,7 @@ export function consoleHref(params: ConsoleParams): string {
   if (params.mode === "hire") search.set("mode", "hire");
   if (params.q) search.set("q", params.q);
   if (params.category) search.set("category", params.category);
+  if (params.city) search.set("city", params.city);
   if (params.p) search.set("p", params.p);
   const query = search.toString();
   return query ? `/console?${query}` : "/console";
