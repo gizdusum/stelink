@@ -35,6 +35,8 @@ const CLIENTS: Client[] = [
   ["galata-ceramics", "Galata Ceramics", "Handmade ceramics workshop", "745044", "Europe/Istanbul", "Turkish"],
   ["bosphorus-tours", "Strait Walks", "Small-group city tours", "745044", "Europe/Istanbul", "Turkish"],
   ["anka-robotics", "Anka Robotics", "Educational robotics kits", "323786", "Europe/Istanbul", "Turkish"],
+  ["seyhan-patisserie", "Seyhan Patisserie", "Family patisserie and café", "325363", "Europe/Istanbul", "Turkish"],
+  ["zeugma-kitchen", "Zeugma Kitchen", "Baklava and dessert shop", "314830", "Europe/Istanbul", "Turkish"],
   ["olive-stone", "Olive & Stone", "Family guesthouse", "264371", "Europe/Athens", "Greek"],
   ["vistula-books", "Vistula Books", "Independent bookshop", "756135", "Europe/Warsaw", "Polish"],
   ["dune-freight", "Dune Freight", "Regional freight forwarder", "292223", "Asia/Dubai", "Arabic"],
@@ -97,6 +99,10 @@ const BRIEFS: Brief[] = [
   ["tango-tickets", "QR ticket scanner for venue doors", "A phone web app that scans and validates tickets offline.\n\nDone when it has run a 400-person event.", "development", 1700, 3000, ["JavaScript", "PWA", "TypeScript"]],
   ["andes-coffee", "Subscriber research: why people cancel", "Interview fifteen former subscribers and summarise the patterns.\n\nDone when we have a prioritised list of fixes.", "research", 1000, 1700, ["User research", "Interviewing"]],
   ["batik-bazaar", "Marketplace onboarding flow redesign", "Sellers drop out while adding their first product. Redesign the flow in Figma.\n\nDone when a tested prototype is delivered.", "design", 1300, 2300, ["Figma", "UX design", "Prototyping"]],
+  ["seyhan-patisserie", "Pastry chef for a 300-guest wedding order", "We have a large wedding order and need an experienced pastry chef for four days to help with cakes, petits fours and plating.\n\nDone when the order is delivered and the kitchen is handed back clean.", "other", 350, 600, ["Pastry", "Cake decorating", "Food hygiene"]],
+  ["seyhan-patisserie", "Photos and a printed menu for a patisserie", "Photograph thirty pastry items and lay out a two-page menu in Turkish and English.\n\nDone when print files and web-size photos are delivered.", "design", 400, 750, ["Food photography", "Print design"]],
+  ["zeugma-kitchen", "Baker for early-morning pastry production", "Two weeks of cover for our morning shift: dough, baking and pastry finishing for the shop counter.\n\nDone when the two weeks are complete.", "other", 500, 850, ["Pastry", "Baking", "Food hygiene"]],
+  ["zeugma-kitchen", "Translate our dessert menu and website into English", "About 2,500 words with regional dessert names that need care.\n\nDone when the English menu is proofread.", "translation", 250, 450, ["Turkish", "English"]],
 ];
 
 export const WORLD_PEOPLE = CLIENTS.map(([id, name, headline, cityId, timezone, language]) => ({

@@ -51,13 +51,27 @@ const AMBIGUOUS = new Set([
 ]);
 const PLACE_WORDS = new Set(["in", "near", "at", "around", "from", "to", "within", "based"]);
 
+// Turkish place suffixes: "Adana'da", "İzmir'de", "Ankara'daki", "istanbulda".
+const TR_SUFFIX = /(?:['’](?:d[ae]ki|t[ae]ki|d[ae]n|t[ae]n|d[ae]|t[ae]|[yn]?[ae]|[yn]?[ıiuü]n?))$/;
+const TR_BARE_SUFFIX = /(?:d[ae]ki|t[ae]ki|d[ae]n|t[ae]n|d[ae]|t[ae])$/;
+
+// Everyday Turkish words mapped to the English used in briefs, so a Turkish sentence can still match.
+const TR_TERMS: Record<string, string> = {
+  pasta: "pastry", pastaci: "pastry", firin: "bakery", firinci: "baker", asci: "chef", ascilik: "chef", sef: "chef",
+  garson: "waiter", barista: "barista", fotografci: "photographer", fotograf: "photo", video: "video",
+  muhasebe: "bookkeeping", muhasebeci: "bookkeeping", ogretmen: "tutor", egitmen: "tutor", ders: "lesson",
+  kurye: "delivery", sofor: "driver", elektrikci: "electrician", tesisatci: "plumber", marangoz: "carpenter",
+  terzi: "tailor", kuafor: "hair", berber: "barber", temizlik: "cleaning", rehber: "guide", tur: "tour",
+  seramik: "ceramics", muzik: "music", ses: "audio", web: "web", site: "website", logo: "logo",
+};
+
 const CATEGORY_WORDS: [ProjectCategory, RegExp][] = [
-  ["development", /\b(develop\w*|engineer\w*|programm\w*|coder?s?|coding|software|web ?dev\w*|front ?end|back ?end|full ?stack|devops|ios|android)\b/],
-  ["design", /\b(design\w*|ux|ui|illustrat\w*|brand\w*|logo|graphic\w*)\b/],
-  ["translation", /\b(translat\w*|locali[sz]\w*|interpret\w*|subtitl\w*)\b/],
-  ["marketing", /\b(market\w*|seo|social media|growth|campaign\w*|ads?|advertis\w*)\b/],
-  ["writing", /\b(writ\w*|copywrit\w*|editor|editing|content|blog\w*|journalis\w*)\b/],
-  ["research", /\b(research\w*|analyst|analysis|survey\w*|interview\w*)\b/],
+  ["development", /\b(develop\w*|engineer\w*|programm\w*|coder?s?|coding|software|web ?dev\w*|front ?end|back ?end|full ?stack|devops|ios|android|yazilim\w*|gelistirici\w*|programci\w*|muhendis\w*)\b/],
+  ["design", /\b(design\w*|ux|ui|illustrat\w*|brand\w*|logo|graphic\w*|tasarim\w*|grafik\w*|illustrator\w*)\b/],
+  ["translation", /\b(translat\w*|locali[sz]\w*|interpret\w*|subtitl\w*|cevir\w*|tercum\w*|altyazi\w*)\b/],
+  ["marketing", /\b(market\w*|seo|social media|growth|campaign\w*|ads?|advertis\w*|pazarlama\w*|reklam\w*|sosyal medya)\b/],
+  ["writing", /\b(writ\w*|copywrit\w*|editor|editing|content|blog\w*|journalis\w*|yazar\w*|metin yaz\w*|icerik\w*)\b/],
+  ["research", /\b(research\w*|analyst|analysis|survey\w*|interview\w*|arastirma\w*|analist\w*|anket\w*)\b/],
 ];
 
 const SKILLS = [
@@ -71,20 +85,31 @@ const STOP = new Set([
   "looking", "look", "find", "finding", "search", "searching", "want", "wants", "need", "needs", "seeking", "seek", "me", "my",
   "job", "jobs", "work", "works", "working", "gig", "gigs", "project", "projects", "hire", "hiring", "some", "someone", "who",
   "can", "is", "are", "that", "this", "please", "show", "any", "there", "based", "freelance", "freelancer", "remote", "new", "within",
+  // Turkish
+  "ve", "veya", "bir", "ben", "bana", "icin", "ile", "is", "isi", "isler", "ariyorum", "ariyoruz", "ariyor", "bul", "bulmak", "istiyorum",
+  "lazim", "var", "ihtiyacim", "calismak", "calisiyorum", "ustasi", "ustasiyim", "usta", "ustayim", "yakin", "yakininda", "civari", "bolgesinde",
 ]);
 
 function findCityIn(original: string): { city: City; words: number; start: number } | null {
   const rawWords = original.split(/[\s,;!?]+/).filter(Boolean);
-  const words = rawWords.map((word) => fold(word.replace(/[.'’]+$/g, "").replace(/^['’]+/, "")));
+  const words = rawWords.map((word) => fold(word.replace(TR_SUFFIX, "").replace(/[.'’]+$/g, "").replace(/^['’]+/, "")));
+  // A suffix after an apostrophe ("Adana'da") marks a place as surely as "in" does.
+  const marked = rawWords.map((word) => TR_SUFFIX.test(word));
   let best: { city: City; words: number; start: number; score: number } | null = null;
   for (let start = 0; start < words.length; start++) {
     for (let length = Math.min(4, words.length - start); length >= 1; length--) {
       let name = words.slice(start, start + length).join(" ");
       name = CITY_ALIASES[name] ?? name;
-      const city = CITY_BY_NAME.get(name);
+      let city = CITY_BY_NAME.get(name);
+      let bare = false;
+      // "istanbulda", written without the apostrophe.
+      if (!city && length === 1 && name.length > 5 && TR_BARE_SUFFIX.test(name)) {
+        city = CITY_BY_NAME.get(name.replace(TR_BARE_SUFFIX, ""));
+        bare = Boolean(city);
+      }
       if (!city) continue;
       const original1 = rawWords[start] ?? "";
-      const afterPlaceWord = start > 0 && PLACE_WORDS.has(words[start - 1] ?? "");
+      const afterPlaceWord = (start > 0 && PLACE_WORDS.has(words[start - 1] ?? "")) || Boolean(marked[start + length - 1]) || bare;
       const capitalised = /^\p{Lu}/u.test(original1);
       const raw = words.slice(start, start + length).join(" ");
       if (!afterPlaceWord && (AMBIGUOUS.has(raw) || (length === 1 && raw.length < 4 && !capitalised))) continue;
@@ -104,9 +129,15 @@ export function parseAsk(input: string): ParsedAsk {
   const wantsWork =
     /\b(looking for|find|need|want|seeking|search\w* for)\s+(a |some |any |new |remote |freelance )*(job|jobs|work|gig|gigs|project|projects|client|clients)\b/.test(text) ||
     /\b(i am|i'm|im|as)\s+an?\b/.test(text) ||
-    /\b(jobs?|gigs?|open work|find work)\b/.test(text);
+    /\b(jobs?|gigs?|open work|find work)\b/.test(text) ||
+    // Turkish: "iş arıyorum", "çalışmak istiyorum", "…ustasıyım", "…geliştiriciyim".
+    /\bis (ariyorum|bakiyorum|bulmak)\b/.test(text) ||
+    /\bcalismak ist/.test(text) ||
+    /\w+(yim|yum|iyim|uyum|ciyim|cuyum)\b/.test(text);
   const wantsHire =
     /\b(hire|hiring|recruit\w*)\b/.test(text) ||
+    /\b(lazim|ihtiyacim var|ise almak|tutmak istiyorum)\b/.test(text) ||
+    /\b\w+ (ariyorum|ariyoruz)\b/.test(text) ||
     /\b(looking for|find|need|want|seeking)\s+(me )?(a|an|some|someone)\b/.test(text);
   const intent: AskIntent = wantsWork ? "work" : wantsHire ? "hire" : "work";
 
@@ -128,14 +159,20 @@ export function parseAsk(input: string): ParsedAsk {
   const cityWords = new Set<string>();
   if (found) {
     const rawWords = original.split(/[\s,;!?]+/).filter(Boolean);
-    for (const word of rawWords.slice(found.start, found.start + found.words)) cityWords.add(fold(word));
+    for (const word of rawWords.slice(found.start, found.start + found.words)) {
+      const folded = fold(word.replace(TR_SUFFIX, "").replace(/[.'’]+$/g, ""));
+      cityWords.add(folded);
+      cityWords.add(folded.replace(TR_BARE_SUFFIX, ""));
+    }
   }
   const keywords =
     category || specific.length > 0
       ? []
       : text
           .split(/[^a-z0-9+#.]+/)
+          .map((word) => word.replace(TR_BARE_SUFFIX, (suffix) => (word.length - suffix.length > 4 ? "" : suffix)))
           .filter((word) => word.length > 2 && !STOP.has(word) && !cityWords.has(word))
+          .map((word) => TR_TERMS[word] ?? word)
           .slice(0, 4);
 
   return { intent, city: found?.city ?? null, category, skills: specific, keywords };

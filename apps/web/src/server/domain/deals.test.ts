@@ -131,9 +131,9 @@ describe("demo sandbox", () => {
   it("seeds demo people and projects once", async () => {
     await ensureDemoData(handle.db);
     const demoProjects = (await listOpenProjects(handle.db)).filter((row) => row.isDemo);
-    expect(demoProjects).toHaveLength(52);
+    expect(demoProjects).toHaveLength(56);
     await ensureDemoData(handle.db);
-    expect((await listOpenProjects(handle.db)).filter((row) => row.isDemo)).toHaveLength(52);
+    expect((await listOpenProjects(handle.db)).filter((row) => row.isDemo)).toHaveLength(56);
     expect(demoProjects.every((row) => row.lat !== null && row.locationName)).toBe(true);
   });
 

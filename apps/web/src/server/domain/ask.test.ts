@@ -57,6 +57,14 @@ describe("answerAsk", () => {
     expect(Array.isArray(nothing.items)).toBe(true);
   });
 
+  it("answers a Turkish sentence with work near the named city", async () => {
+    const answer = await answerAsk(handle.db, "someone", "Adana'da pasta ustasıyım ve iş arıyorum.");
+    expect(answer.origin?.name).toBe("Adana");
+    expect(answer.understood.intent).toBe("work");
+    expect(answer.items[0]?.title).toMatch(/Pastry chef/);
+    expect(answer.items.every((item) => (item.km ?? 0) <= 600)).toBe(true);
+  });
+
   it("seeding twice changes nothing", async () => {
     const before = await answerAsk(handle.db, "someone", "developer in Los Angeles");
     await ensureDemoData(handle.db);

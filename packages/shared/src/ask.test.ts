@@ -40,6 +40,24 @@ describe("parseAsk", () => {
     expect(ask.keywords).toContain("bakery");
   });
 
+  it("understands Turkish sentences and place suffixes", () => {
+    const baker = parseAsk("Adana'da pasta ustasıyım ve iş arıyorum.");
+    expect(baker.intent).toBe("work");
+    expect(baker.city?.name).toBe("Adana");
+    expect(baker.keywords).toContain("pastry");
+    expect(baker.keywords).not.toContain("adana");
+
+    const dev = parseAsk("İstanbul'da yazılım geliştiriciyim, iş arıyorum");
+    expect(dev).toMatchObject({ intent: "work", category: "development" });
+    expect(dev.city?.name).toBe("Istanbul");
+
+    const hire = parseAsk("Ankara'da bir çevirmen arıyorum");
+    expect(hire).toMatchObject({ intent: "hire", category: "translation" });
+    expect(hire.city?.name).toBe("Ankara");
+
+    expect(parseAsk("izmirde tasarımcı lazım").city?.name).toBe("İzmir");
+  });
+
   it("survives empty and very long input", () => {
     expect(parseAsk("   ").city).toBeNull();
     expect(parseAsk("x".repeat(5000)).keywords.length).toBeLessThanOrEqual(4);

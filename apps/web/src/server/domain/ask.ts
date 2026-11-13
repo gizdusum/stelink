@@ -124,7 +124,14 @@ export async function answerAsk(db: Db, viewerId: string, text: string): Promise
       chosen = [...located].sort((a, b) => (a.km ?? 0) - (b.km ?? 0)).slice(0, 5);
     }
   }
-  chosen.sort((a, b) => b.matched.length - a.matched.length || (a.km ?? 0) - (b.km ?? 0));
+  // Named skills first, then briefs whose title carries the search word, then the nearest.
+  const inTitle = (title: string) => (keyword && title.toLowerCase().includes(keyword.toLowerCase()) ? 1 : 0);
+  chosen.sort(
+    (a, b) =>
+      b.matched.length - a.matched.length ||
+      inTitle(b.project.title) - inTitle(a.project.title) ||
+      (a.km ?? 0) - (b.km ?? 0),
+  );
   items = chosen.slice(0, MAX_ITEMS).map(({ project, matched, km }) => ({
     id: project.id,
     kind: "project",
