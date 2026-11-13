@@ -10,7 +10,7 @@ import { acceptProposal, confirmAgreement, submitProposal } from "./deals";
 import { getLatestPayment, listPaymentEvents, preparePayment, reconcilePayment, submitPayment, type StellarGateway } from "./payments";
 import { saveProfile } from "./profiles";
 import { createProject } from "./projects";
-import { completeWalletLink, getPayoutAddress, startWalletLink } from "./wallets";
+import { completeWalletLink, getPayoutAddress, getVerifiedWallet, requireWallet, startWalletLink } from "./wallets";
 
 let handle: DbHandle;
 const CLIENT = "client";
@@ -294,5 +294,39 @@ describe("payments", () => {
     expect(second.state).toBe("awaiting_wallet");
     // The cancelled request can no longer be used.
     expect((await submitPayment(handle.db, gateway, CLIENT, first.id, sign(first.unsignedXdr))).state).toBe("cancelled");
+  });
+});
+
+describe("wallet gate", () => {
+  const stranger = Keypair.random();
+  const GATED = "gated-user";
+
+  it("locks actions until a wallet is verified, and refuses a wallet that has no funds", async () => {
+    await handle.db.insert(schema.user).values({ id: GATED, name: "Gated", email: "gated@example.com" });
+    await expect(requireWallet(handle.db, GATED)).rejects.toMatchObject({ code: "WALLET_REQUIRED" });
+
+    // Signed correctly, but the account does not exist on the network yet.
+    const first = await startWalletLink(handle.db, GATED, stranger.publicKey());
+    await expect(completeWalletLink(handle.db, GATED, sign(first.xdr, stranger), async () => false)).rejects.toMatchObject({
+      code: "WALLET_REQUIRED",
+    });
+    expect(await getVerifiedWallet(handle.db, GATED)).toBeNull();
+    await expect(requireWallet(handle.db, GATED)).rejects.toMatchObject({ code: "WALLET_REQUIRED" });
+
+    // After the faucet has created the account the same proof is accepted.
+    const second = await startWalletLink(handle.db, GATED, stranger.publicKey());
+    await completeWalletLink(handle.db, GATED, sign(second.xdr, stranger), async () => true);
+    expect(await getVerifiedWallet(handle.db, GATED)).toBe(stranger.publicKey());
+    await expect(requireWallet(handle.db, GATED)).resolves.toBeUndefined();
+  });
+
+  it("can be switched off for tests that cannot reach the network", async () => {
+    await handle.db.insert(schema.user).values({ id: "ungated", name: "Ungated", email: "ungated@example.com" });
+    process.env.STELINK_REQUIRE_WALLET = "0";
+    try {
+      await expect(requireWallet(handle.db, "ungated")).resolves.toBeUndefined();
+    } finally {
+      delete process.env.STELINK_REQUIRE_WALLET;
+    }
   });
 });

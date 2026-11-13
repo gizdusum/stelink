@@ -78,57 +78,28 @@ type Wordmark = { count: number; lng: Float32Array; sin: Float32Array; cos: Floa
 const MARK_TOP = 33;
 const MARK_BOTTOM = -19;
 const MARK_PX_PER_DEG = 4;
-// Longitudes the two copies of the word are centred on, so one always faces the viewer.
-const MARK_CENTRES = [22, -158];
+// The word faces one side of the planet and Stelink's own seal the other.
+const MARK_CENTRE = 22;
+const SEAL_CENTRE: [number, number] = [-152, 8];
+const SEAL_RADIUS = 37;
+const SEAL_PX_PER_DEG = 5;
+
+type MarkPoint = [lng: number, lat: number, tone: number];
 
 /**
- * Rasterises the wordmark into a strip of longitude and latitude, then keeps
- * only what an emboss needs: the edges that would catch light (tone 1), the
- * edges that would fall in shadow (tone -1) and a sparse fill (tone 0).
- * The points live on the sphere, so they rotate and zoom with the land.
+ * Keeps only what an emboss needs from a drawing: the edges that would catch
+ * light (tone 1), the edges that would fall in shadow (tone -1) and a sparse
+ * fill (tone 0). `locate` turns a pixel into a longitude and latitude.
  */
-function buildWordmark(displayFont: string, monoFont: string): Wordmark | null {
-  const width = 360 * MARK_PX_PER_DEG;
-  const height = (MARK_TOP - MARK_BOTTOM) * MARK_PX_PER_DEG;
-  const strip = document.createElement("canvas");
-  strip.width = width;
-  strip.height = height;
-  const ink = strip.getContext("2d", { willReadFrequently: true });
-  if (!ink) return null;
-  ink.fillStyle = "#fff";
-  ink.textAlign = "center";
-  ink.textBaseline = "alphabetic";
-
-  const wordWidth = 132 * MARK_PX_PER_DEG;
-  ink.font = `800 100px ${displayFont}`;
-  const size = (100 * wordWidth) / Math.max(1, ink.measureText("STELLAR").width);
-  const spaced = (text: string, x: number, y: number, gap: number) => {
-    const letters = [...text];
-    const total = letters.reduce((sum, letter) => sum + ink.measureText(letter).width + gap, -gap);
-    let pen = x - total / 2;
-    ink.textAlign = "left";
-    for (const letter of letters) {
-      ink.fillText(letter, pen, y);
-      pen += ink.measureText(letter).width + gap;
-    }
-    ink.textAlign = "center";
-  };
-  for (const centre of MARK_CENTRES) {
-    const x = (centre + 180) * MARK_PX_PER_DEG;
-    const baseline = height * 0.74;
-    ink.font = `800 ${size}px ${displayFont}`;
-    ink.fillText("STELLAR", x, baseline);
-    ink.font = `600 ${size * 0.15}px ${monoFont}`;
-    spaced("BUILT ON", x, baseline - size * 0.84, size * 0.11);
-    spaced("TESTNET  ·  USDC", x, baseline + size * 0.27, size * 0.07);
-  }
-
+function emboss(
+  ink: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  locate: (x: number, y: number) => [number, number],
+  out: MarkPoint[],
+) {
   const data = ink.getImageData(0, 0, width, height).data;
-  const solid = (x: number, y: number) =>
-    y >= 0 && y < height && (data[(y * width + ((x + width) % width)) * 4 + 3] ?? 0) > 110;
-  const lng: number[] = [];
-  const lat: number[] = [];
-  const tone: number[] = [];
+  const solid = (x: number, y: number) => x >= 0 && x < width && y >= 0 && y < height && (data[(y * width + x) * 4 + 3] ?? 0) > 110;
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       if (!solid(x, y)) continue;
@@ -136,32 +107,155 @@ function buildWordmark(displayFont: string, monoFont: string): Wordmark | null {
       const right = solid(x + 1, y);
       const up = solid(x, y - 1);
       const down = solid(x, y + 1);
-      let kind: number;
+      let tone: number;
       if (left && right && up && down) {
         if (x % 3 !== 0 || y % 3 !== 0) continue;
-        kind = 0;
+        tone = 0;
       } else {
         // Light comes from the upper left: edges facing it shine, the opposite ones are in shadow.
         const facing = (left ? 0 : 1) + (up ? 0 : 1) - (right ? 0 : 1) - (down ? 0 : 1);
-        kind = facing >= 0 ? 1 : -1;
+        tone = facing >= 0 ? 1 : -1;
       }
-      lng.push(x / MARK_PX_PER_DEG - 180);
-      lat.push(MARK_TOP - y / MARK_PX_PER_DEG);
-      tone.push(kind);
+      const [lng, lat] = locate(x, y);
+      out.push([lng, lat, tone]);
     }
   }
-  const count = lng.length;
+}
+
+function spaced(ink: CanvasRenderingContext2D, text: string, x: number, y: number, gap: number) {
+  const letters = [...text];
+  const total = letters.reduce((sum, letter) => sum + ink.measureText(letter).width + gap, -gap);
+  let pen = x - total / 2;
+  ink.textAlign = "left";
+  for (const letter of letters) {
+    ink.fillText(letter, pen, y);
+    pen += ink.measureText(letter).width + gap;
+  }
+  ink.textAlign = "center";
+}
+
+/** The "Built on Stellar" lettering, laid along the equator on one side of the planet. */
+function drawWord(displayFont: string, monoFont: string, out: MarkPoint[]) {
+  const span = 150;
+  const width = span * MARK_PX_PER_DEG;
+  const height = (MARK_TOP - MARK_BOTTOM) * MARK_PX_PER_DEG;
+  const strip = document.createElement("canvas");
+  strip.width = width;
+  strip.height = height;
+  const ink = strip.getContext("2d", { willReadFrequently: true });
+  if (!ink) return;
+  ink.fillStyle = "#fff";
+  ink.textAlign = "center";
+  ink.textBaseline = "alphabetic";
+  const wordWidth = 128 * MARK_PX_PER_DEG;
+  ink.font = `800 100px ${displayFont}`;
+  const size = (100 * wordWidth) / Math.max(1, ink.measureText("STELLAR").width);
+  const x = width / 2;
+  const baseline = height * 0.74;
+  ink.font = `800 ${size}px ${displayFont}`;
+  ink.fillText("STELLAR", x, baseline);
+  ink.font = `600 ${size * 0.15}px ${monoFont}`;
+  spaced(ink, "BUILT ON", x, baseline - size * 0.84, size * 0.11);
+  spaced(ink, "TESTNET  ·  USDC", x, baseline + size * 0.27, size * 0.07);
+  emboss(ink, width, height, (px, py) => [MARK_CENTRE - span / 2 + px / MARK_PX_PER_DEG, MARK_TOP - py / MARK_PX_PER_DEG], out);
+}
+
+/**
+ * Stelink's own round seal for the far side: two rings, lettering around the
+ * rim and the wordmark in the middle. It is drawn flat and then wrapped onto
+ * the sphere around its centre, so it stays round from every angle.
+ */
+function drawSeal(displayFont: string, monoFont: string, out: MarkPoint[]) {
+  const size = Math.round(SEAL_RADIUS * 2 * SEAL_PX_PER_DEG) + 8;
+  const sheet = document.createElement("canvas");
+  sheet.width = size;
+  sheet.height = size;
+  const ink = sheet.getContext("2d", { willReadFrequently: true });
+  if (!ink) return;
+  const mid = size / 2;
+  const unit = SEAL_PX_PER_DEG;
+  ink.fillStyle = "#fff";
+  ink.strokeStyle = "#fff";
+  ink.textAlign = "center";
+  ink.textBaseline = "middle";
+
+  for (const [radius, weight] of [
+    [SEAL_RADIUS, 1.1],
+    [SEAL_RADIUS - 2.4, 0.5],
+    [SEAL_RADIUS - 11.5, 0.5],
+    [SEAL_RADIUS - 13.2, 0.9],
+  ] as [number, number][]) {
+    ink.lineWidth = weight * unit;
+    ink.beginPath();
+    ink.arc(mid, mid, radius * unit, 0, Math.PI * 2);
+    ink.stroke();
+  }
+
+  // Lettering around the rim, reading clockwise from the top.
+  const rim = "BUILT ON STELLAR  ✦  TESTNET  ✦  USDC SETTLEMENT  ✦  ";
+  const rimRadius = (SEAL_RADIUS - 7) * unit;
+  ink.font = `700 ${5.4 * unit}px ${monoFont}`;
+  const letters = [...rim];
+  for (let i = 0; i < letters.length; i++) {
+    const angle = (i / letters.length) * Math.PI * 2;
+    ink.save();
+    ink.translate(mid + Math.sin(angle) * rimRadius, mid - Math.cos(angle) * rimRadius);
+    ink.rotate(angle);
+    ink.fillText(letters[i] ?? "", 0, 0);
+    ink.restore();
+  }
+
+  // The middle: Stelink's wordmark with a short line above and below.
+  ink.font = `800 100px ${displayFont}`;
+  const wordSize = (100 * (SEAL_RADIUS - 15) * 1.62 * unit) / Math.max(1, ink.measureText("stelink.").width);
+  ink.font = `800 ${wordSize}px ${displayFont}`;
+  ink.fillText("stelink.", mid, mid + wordSize * 0.02);
+  ink.font = `600 ${wordSize * 0.2}px ${monoFont}`;
+  spaced(ink, "FIND WORK", mid, mid - wordSize * 0.78, wordSize * 0.09);
+  spaced(ink, "GET PAID", mid, mid + wordSize * 0.8, wordSize * 0.09);
+
+  const [lng0, lat0] = SEAL_CENTRE;
+  const sin0 = Math.sin(lat0 * RAD);
+  const cos0 = Math.cos(lat0 * RAD);
+  emboss(
+    ink,
+    size,
+    size,
+    (px, py) => {
+      const dx = px - mid;
+      const dy = mid - py;
+      const distance = (Math.hypot(dx, dy) / unit) * RAD;
+      const bearing = Math.atan2(dx, dy);
+      const sinLat = sin0 * Math.cos(distance) + cos0 * Math.sin(distance) * Math.cos(bearing);
+      const lat = Math.asin(clamp(sinLat, -1, 1));
+      const lng = lng0 * RAD + Math.atan2(Math.sin(bearing) * Math.sin(distance) * cos0, Math.cos(distance) - sin0 * sinLat);
+      return [lng / RAD, lat / RAD];
+    },
+    out,
+  );
+}
+
+/** Rasterises both marks once and stores them as points on the sphere, so they rotate and zoom with the land. */
+function buildWordmark(displayFont: string, monoFont: string): Wordmark | null {
+  const points: MarkPoint[] = [];
+  drawWord(displayFont, monoFont, points);
+  drawSeal(displayFont, monoFont, points);
+  const count = points.length;
+  if (count === 0) return null;
   const mark: Wordmark = {
     count,
     lng: new Float32Array(count),
     sin: new Float32Array(count),
     cos: new Float32Array(count),
-    tone: Int8Array.from(tone),
+    tone: new Int8Array(count),
   };
   for (let i = 0; i < count; i++) {
-    mark.lng[i] = (lng[i] ?? 0) * RAD;
-    mark.sin[i] = Math.sin((lat[i] ?? 0) * RAD);
-    mark.cos[i] = Math.cos((lat[i] ?? 0) * RAD);
+    const point = points[i];
+    if (!point) continue;
+    mark.lng[i] = point[0] * RAD;
+    mark.sin[i] = Math.sin(point[1] * RAD);
+    mark.cos[i] = Math.cos(point[1] * RAD);
+    mark.tone[i] = point[2];
   }
   return mark;
 }
@@ -285,20 +379,20 @@ export function Globe({
     function drawWordmark(cx: number, cy: number, r: number, alpha: number, sin0: number, cos0: number, cLng: number) {
       if (!ctx || !wordmark || alpha <= 0.01) return;
       const mark = wordmark;
-      const size = clamp((r * RAD) / MARK_PX_PER_DEG * 1.25, 1, 3.2);
+      const size = clamp((r * RAD) / MARK_PX_PER_DEG * 1.1, 1, 2.6);
       const half = size / 2;
       // Border rails above and below the band, like the rim of a die.
       for (const [rail, shift, colour] of [
-        [MARK_TOP + 1.4, 0.9, `rgba(0,0,0,${0.5 * alpha})`],
-        [MARK_TOP + 1.4, -0.6, `rgba(214,255,240,${0.3 * alpha})`],
-        [MARK_BOTTOM - 1.4, 0.9, `rgba(0,0,0,${0.5 * alpha})`],
-        [MARK_BOTTOM - 1.4, -0.6, `rgba(214,255,240,${0.3 * alpha})`],
+        [MARK_TOP + 1.4, 0.9, `rgba(0,0,0,${0.3 * alpha})`],
+        [MARK_TOP + 1.4, -0.6, `rgba(214,255,240,${0.13 * alpha})`],
+        [MARK_BOTTOM - 1.4, 0.9, `rgba(0,0,0,${0.3 * alpha})`],
+        [MARK_BOTTOM - 1.4, -0.6, `rgba(214,255,240,${0.13 * alpha})`],
       ] as [number, number, string][]) {
         ctx.strokeStyle = colour;
         ctx.lineWidth = 1;
         ctx.beginPath();
         let pen = false;
-        for (let lng = -180; lng <= 180; lng += 4) {
+        for (let lng = MARK_CENTRE - 78; lng <= MARK_CENTRE + 78; lng += 3) {
           project(lng, rail, state.lng, state.lat, scratch);
           if (scratch.z <= 0.05) {
             pen = false;
@@ -313,10 +407,10 @@ export function Globe({
       for (const pass of [0, -1, 1]) {
         ctx.fillStyle =
           pass === 1
-            ? `rgba(224,255,244,${0.62 * alpha})`
+            ? `rgba(214,250,238,${0.3 * alpha})`
             : pass === -1
-              ? `rgba(0,3,4,${0.7 * alpha})`
-              : `rgba(150,235,212,${0.11 * alpha})`;
+              ? `rgba(0,3,4,${0.5 * alpha})`
+              : `rgba(150,235,212,${0.045 * alpha})`;
         const grow = pass === 0 ? size * 2.4 : size;
         const offset = pass === 0 ? grow / 2 : half;
         for (let i = 0; i < mark.count; i++) {

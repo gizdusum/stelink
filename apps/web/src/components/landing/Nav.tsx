@@ -17,6 +17,9 @@ export function Nav({ signedIn }: { signedIn: boolean }) {
         <Link href="/#status" className="lp-nav-text">
           Status
         </Link>
+        <Link href="/ledger" className="lp-nav-text">
+          Ledger
+        </Link>
         {signedIn ? (
           <Link href="/console" className="btn btn-primary btn-sm">
             Open console

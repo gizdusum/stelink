@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useRef, useState, useSyncExternalStore, useTransition, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { askAction } from "@/app/actions/ask";
 import { Globe, type GlobeArc, type GlobeFocus, type GlobePin } from "@/components/globe/Globe";
 import { CATEGORY_COLORS, COLORS } from "@/lib/colors";
 import type { AskAnswer, AskItem } from "@/server/domain/ask";
+import { ASK_EVENT } from "./RailSearch";
 
 const EXAMPLES = [
   "I'm a developer in Los Angeles looking for work",
@@ -99,6 +100,20 @@ export function ConsoleGlobe({
       }
     });
   }
+
+  // The search box in the left rail asks through the same path.
+  const askRef = useRef(ask);
+  useEffect(() => {
+    askRef.current = ask;
+  });
+  useEffect(() => {
+    const onAsk = (event: Event) => {
+      const detail = (event as CustomEvent<string>).detail;
+      if (typeof detail === "string") askRef.current(detail);
+    };
+    window.addEventListener(ASK_EVENT, onAsk);
+    return () => window.removeEventListener(ASK_EVENT, onAsk);
+  }, []);
 
   function clear() {
     setAnswer(null);

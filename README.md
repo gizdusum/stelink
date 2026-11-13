@@ -22,6 +22,8 @@ Open https://stelink.app and press **Enter demo**. Connect a testnet wallet from
 | Proposals and agreements accepted by both sides | Working, tested |
 | USDC payments on Stellar testnet, signed by the payer, confirmed from the ledger | Working, tested against testnet |
 | Payout wallet linking by signed ownership proof, USDC trustline setup | Working with the demo wallet; Freighter path not yet verified in a real browser extension |
+| Wallet gate: posting, proposing and agreeing require a connected wallet, test XLM from the faucet and a signed ownership proof | Working, tested |
+| Public testnet ledger at `/ledger`: every settled payment with its explorer link | Working, tested |
 | Messaging, email verification, reputation | Not built yet |
 | Soroban milestone payments | Not built yet, needs a security review first |
 | Mainnet | Not started, needs legal and security review |

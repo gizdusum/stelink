@@ -41,8 +41,41 @@ export async function startWalletLink(db: Db, actorId: string, publicKey: string
   return { xdr: challenge.xdr };
 }
 
-/** Step 2: verify the signed challenge and save the address. */
-export async function completeWalletLink(db: Db, actorId: string, signedXdr: string): Promise<string> {
+/** Whether acting on Stelink requires a verified, funded testnet wallet. On unless switched off for tests. */
+export function walletGateOn(): boolean {
+  return process.env.STELINK_REQUIRE_WALLET !== "0";
+}
+
+/** The wallet a user has proven they control, if any. */
+export async function getVerifiedWallet(db: Db, userId: string): Promise<string | null> {
+  const [row] = await db.select().from(walletLinks).where(eq(walletLinks.userId, userId)).limit(1);
+  return row?.verifiedAt && row.publicKey ? row.publicKey : null;
+}
+
+/**
+ * Posting, proposing and agreeing all need a wallet the person has proven is
+ * theirs and that exists on the network, the same as it would on mainnet.
+ */
+export async function requireWallet(db: Db, userId: string): Promise<void> {
+  if (!walletGateOn()) return;
+  if (await getVerifiedWallet(db, userId)) return;
+  throw new DomainError(
+    "WALLET_REQUIRED",
+    "Connect a Stellar testnet wallet first: use “Connect testnet wallet” at the top, get test XLM from the faucet and verify the wallet.",
+  );
+}
+
+/**
+ * Step 2: verify the signed challenge and save the address. `isFunded` asks
+ * the network whether the account exists; an unfunded address cannot pay or
+ * be paid, so it is not accepted.
+ */
+export async function completeWalletLink(
+  db: Db,
+  actorId: string,
+  signedXdr: string,
+  isFunded?: (publicKey: string) => Promise<boolean>,
+): Promise<string> {
   const [row] = await db.select().from(walletLinks).where(eq(walletLinks.userId, actorId)).limit(1);
   if (!row?.pendingPublicKey || !row.pendingHash || !row.pendingExpiresAt) {
     throw new DomainError("INVALID_STATE", "Start linking the wallet again.");
@@ -52,6 +85,9 @@ export async function completeWalletLink(db: Db, actorId: string, signedXdr: str
   }
   const check = checkSignedTransaction(signedXdr, row.pendingHash, row.pendingPublicKey);
   if (!check.ok) throw new DomainError("INVALID_STATE", check.reason);
+  if (isFunded && !(await isFunded(row.pendingPublicKey))) {
+    throw new DomainError("WALLET_REQUIRED", "This wallet has no test XLM yet. Get some from the faucet (Friendbot), then verify again.");
+  }
   await db
     .update(walletLinks)
     .set({

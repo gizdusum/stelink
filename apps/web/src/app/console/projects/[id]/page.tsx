@@ -15,7 +15,9 @@ import { CATEGORY_COLORS, STATUS_COLORS } from "@/lib/colors";
 import { consoleHref, countryName, formatDate } from "@/lib/format";
 import { toPaymentView } from "@/lib/payment-view";
 import { shortKeyServer } from "@/lib/short-key";
+import { WalletGate } from "@/components/console/WalletGate";
 import { getDb } from "@/server/db";
+import { getVerifiedWallet, walletGateOn } from "@/server/domain/wallets";
 import { getAgreementForViewer, listProposals } from "@/server/domain/deals";
 import { rankProviders } from "@/server/domain/matching";
 import { getLatestPayment, reconcilePayment } from "@/server/domain/payments";
@@ -34,6 +36,7 @@ export default async function WorkspacePage({ params, searchParams }: Props) {
   const { notice, sent } = await searchParams;
   const viewer = await requireViewer(`/console/projects/${id}`);
   const db = await getDb();
+  const walletReady = !walletGateOn() || Boolean(await getVerifiedWallet(db, viewer.id));
   const project = await getProjectForViewer(db, viewer.id, id);
   if (!project) notFound();
 
@@ -112,9 +115,14 @@ export default async function WorkspacePage({ params, searchParams }: Props) {
         <DealTimeline stages={stages} />
       </header>
 
+      {!walletReady && (
+        <div className="ws-notice">
+          <WalletGate what="before you propose, accept or agree" />
+        </div>
+      )}
       {notice && (
         <p className="notice notice-error ws-notice" role="alert">
-          {notice.slice(0, 200)}
+          {notice.slice(0, 240)}
         </p>
       )}
       {sent && (

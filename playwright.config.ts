@@ -26,6 +26,8 @@ export default defineConfig({
       STELINK_DATA_DIR: dataDir,
       // The test server has no real secret; it generates a throwaway one.
       STELINK_ALLOW_GENERATED_SECRET: "1",
+      // The browser tests cannot reach the Stellar testnet, so the wallet gate is covered by unit tests instead.
+      STELINK_REQUIRE_WALLET: "0",
       BETTER_AUTH_URL: baseURL,
     },
   },

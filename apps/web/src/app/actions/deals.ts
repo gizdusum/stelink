@@ -5,9 +5,9 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { formValues, type FormState } from "@/lib/form";
 import { getDb } from "@/server/db";
-import { confirmAgreement, declineProposal } from "@/server/domain/deals";
+import { declineProposal } from "@/server/domain/deals";
 import { isDomainError } from "@/server/domain/errors";
-import { acceptOffer, sendProposal } from "@/server/flows";
+import { acceptOffer, confirmTerms, sendProposal } from "@/server/flows";
 import { requireViewer } from "@/server/session";
 
 const workspace = (projectId: string) => `/console/projects/${projectId}`;
@@ -55,5 +55,5 @@ export async function declineProposalAction(data: FormData): Promise<void> {
 
 export async function confirmAgreementAction(data: FormData): Promise<void> {
   const viewer = await requireViewer("/console");
-  await decide(data, async (_projectId, id) => confirmAgreement(await getDb(), viewer.id, id));
+  await decide(data, async (_projectId, id) => confirmTerms(await getDb(), viewer, id));
 }

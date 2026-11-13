@@ -155,7 +155,7 @@ test("a guest walks the demo up to the payment step without signing up", async (
   // A plain sentence flies the globe to the city and lists what is near it, without leaving the page.
   const before = page.url();
   await page.getByLabel("Describe what you are looking for").fill("I'm a developer in Los Angeles looking for work");
-  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await page.getByLabel("Describe what you are looking for").press("Enter");
   await expect(page.getByText(/open development projects within 600 km of Los Angeles/)).toBeVisible();
   await expect(page.getByRole("list", { name: "Search results" }).getByRole("listitem").first()).toBeVisible();
   expect(page.url()).toBe(before);
@@ -163,6 +163,20 @@ test("a guest walks the demo up to the payment step without signing up", async (
   await expect(page.getByRole("link", { name: /Open brief and send a proposal/ })).toBeVisible();
   await page.getByRole("button", { name: "Clear search" }).click();
   await expect(page.getByRole("list", { name: "Search results" })).toHaveCount(0);
+
+  // The search box in the left rail drives the same search.
+  await page.getByLabel("Search work or providers").fill("design jobs near Istanbul");
+  await page.getByLabel("Search work or providers").press("Enter");
+  await expect(page.getByText(/within 600 km of Istanbul/)).toBeVisible();
+  await page.getByRole("button", { name: "Clear search" }).click();
+
+  // A brief can be posted from one typed sentence.
+  await page.getByLabel("Describe what you need").fill("I need a React developer to add online ordering to my bakery website.");
+  await page.getByLabel("Budget in US dollars").fill("90");
+  await page.getByRole("button", { name: "Post brief" }).click();
+  await expect(page).toHaveURL(/\/console\/projects\//);
+  await expect(page.getByRole("heading", { name: /React developer to add online ordering/ })).toBeVisible();
+  await page.goto("/console");
 
   // The wallet can be connected from the top bar; this test stops before anything touches the network.
   await page.getByRole("button", { name: /Connect testnet wallet/ }).click();
@@ -231,4 +245,10 @@ test("two people agree on a deal and the client reaches the payment step", async
   await expect(client.getByText(/has not linked a wallet/)).toBeVisible();
   await expect(client.getByRole("button", { name: "Use a demo wallet" })).toHaveCount(0);
   await Promise.all([clientContext.close(), providerContext.close()]);
+});
+
+test("the public ledger page loads and explains itself", async ({ page }) => {
+  await page.goto("/ledger");
+  await expect(page.getByRole("heading", { name: "Settled payments" })).toBeVisible();
+  await expect(page.getByText(/test funds with\s+no real value/)).toBeVisible();
 });

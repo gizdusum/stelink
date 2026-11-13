@@ -13,12 +13,16 @@ import { createSampleProjectAction } from "@/app/actions/demo";
 import { ConsoleGlobe } from "@/components/console/ConsoleGlobe";
 import { ProjectCard } from "@/components/console/ProjectCard";
 import { ProjectDetail } from "@/components/console/ProjectDetail";
+import { QuickBrief } from "@/components/console/QuickBrief";
+import { RailSearch } from "@/components/console/RailSearch";
+import { WalletGate } from "@/components/console/WalletGate";
 import { SubmitButton } from "@/components/forms/SubmitButton";
 import type { GlobeFocus, GlobePin } from "@/components/globe/Globe";
 import { Lifecycle } from "@/components/landing/Lifecycle";
 import { CATEGORY_COLORS, STATUS_COLORS } from "@/lib/colors";
 import { consoleHref, pinOffset } from "@/lib/format";
 import { getDb } from "@/server/db";
+import { getVerifiedWallet, walletGateOn } from "@/server/domain/wallets";
 import { listProviderDeals } from "@/server/domain/deals";
 import { getProfile } from "@/server/domain/profiles";
 import { CITY_RADIUS_KM, getProjectForViewer, listOpenProjects, listOwnProjects } from "@/server/domain/projects";
@@ -44,11 +48,13 @@ export default async function ConsolePage({ searchParams }: { searchParams: Prom
   const city = mode === "work" ? findCity(filters.city) : undefined;
 
   const db = await getDb();
-  const [profile, list, deals] = await Promise.all([
+  const [walletKey, profile, list, deals] = await Promise.all([
+    getVerifiedWallet(db, viewer.id),
     getProfile(db, viewer.id),
     mode === "hire" ? listOwnProjects(db, viewer.id) : listOpenProjects(db, filters, viewer.id),
     mode === "work" ? listProviderDeals(db, viewer.id) : Promise.resolve([]),
   ]);
+  const walletReady = !walletGateOn() || Boolean(walletKey);
   const selected =
     (params.p && list.find((project) => project.id === params.p)) ||
     (params.p ? await getProjectForViewer(db, viewer.id, params.p) : null);
@@ -101,20 +107,32 @@ export default async function ConsolePage({ searchParams }: { searchParams: Prom
           </Link>
         </nav>
 
+        <RailSearch mode={mode} />
+
+        {!viewer.isGuest && !walletReady && <WalletGate what="to post, propose and agree" />}
+
         {viewer.isGuest && (
           <div className="ck-guide">
-            <span className="eyebrow">Demo guide · about two minutes</span>
+            <span className="eyebrow">Demo guide · about three minutes</span>
             <ol>
-              <li>Post a sample project. Demo providers answer straight away.</li>
+              <li>Connect a testnet wallet, get test XLM from the faucet and verify it.</li>
+              <li>Post a sample project or write your own. Demo providers answer straight away.</li>
               <li>Accept a proposal. That creates the agreement.</li>
-              <li>Connect a testnet wallet and pay with test XLM.</li>
-              <li>Verify the transaction on a public explorer.</li>
+              <li>Review the payment and sign it with test XLM.</li>
+              <li>Check the transaction on a public explorer.</li>
             </ol>
-            <form action={createSampleProjectAction}>
-              <SubmitButton className="btn btn-primary btn-block" pendingLabel="Posting…">
-                Post a sample project
-              </SubmitButton>
-            </form>
+            {walletReady ? (
+              <>
+                <form action={createSampleProjectAction}>
+                  <SubmitButton className="btn btn-primary btn-block" pendingLabel="Posting…">
+                    Post a sample project
+                  </SubmitButton>
+                </form>
+                <QuickBrief />
+              </>
+            ) : (
+              <WalletGate what="to start" />
+            )}
             <p className="ck-guide-fine">Or ask the globe for work near a city and send a proposal as a provider.</p>
           </div>
         )}
@@ -135,7 +153,7 @@ export default async function ConsolePage({ searchParams }: { searchParams: Prom
         )}
         {params.notice && (
           <p className="notice notice-error" role="alert">
-            {params.notice.slice(0, 160)}
+            {params.notice.slice(0, 220)}
           </p>
         )}
 

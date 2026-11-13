@@ -2,10 +2,13 @@ import { FAUCETS } from "@stelink/stellar/config";
 import Link from "next/link";
 import { signOutAction } from "@/app/actions/auth";
 import { WalletChip } from "@/components/console/WalletChip";
+import { getDb } from "@/server/db";
+import { getVerifiedWallet } from "@/server/domain/wallets";
 import { requireViewer } from "@/server/session";
 
 export default async function ConsoleLayout({ children }: { children: React.ReactNode }) {
   const viewer = await requireViewer("/console");
+  const verifiedKey = await getVerifiedWallet(await getDb(), viewer.id);
   return (
     <div className="ck-app">
       <header className="ck-topbar">
@@ -18,7 +21,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
           <Link href="/console/profile">Profile</Link>
         </nav>
         <div className="ck-account">
-          <WalletChip />
+          <WalletChip verifiedKey={verifiedKey} />
           <span className="ck-email" title={viewer.isGuest ? "Demo session" : viewer.email}>
             {viewer.isGuest ? "Demo guest" : viewer.email}
           </span>

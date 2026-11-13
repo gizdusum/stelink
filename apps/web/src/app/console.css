@@ -1313,3 +1313,124 @@ fieldset > legend {
     border-left: 0;
   }
 }
+
+/* ---------- wallet gate, steps, quick brief ---------- */
+.wallet-gate {
+  display: grid;
+  gap: 10px;
+  padding: 15px;
+  border: 1px solid rgba(255, 180, 74, 0.45);
+  border-radius: 14px;
+  background: linear-gradient(160deg, rgba(255, 180, 74, 0.1), rgba(255, 180, 74, 0.02));
+}
+.wallet-gate b {
+  font-size: 14.5px;
+}
+.wallet-gate p {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.ws-notice .wallet-gate {
+  max-width: 560px;
+}
+.wallet-chip.is-part .wallet-dot {
+  background: var(--amber);
+  box-shadow: 0 0 10px var(--amber);
+}
+.wallet-chip.is-part {
+  color: var(--text);
+  border-color: rgba(255, 180, 74, 0.6);
+  background: rgba(255, 180, 74, 0.08);
+}
+.wallet-chip.is-part .wallet-balance {
+  color: var(--amber);
+}
+.wallet-steps {
+  display: grid;
+  gap: 1px;
+  counter-reset: wstep;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--line);
+  overflow: hidden;
+}
+.wallet-steps li {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr);
+  column-gap: 8px;
+  padding: 9px 11px;
+  background: var(--panel);
+  counter-increment: wstep;
+}
+.wallet-steps li::before {
+  content: counter(wstep);
+  grid-row: span 2;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 1.5px solid var(--line-2);
+  border-radius: 50%;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--faint);
+}
+.wallet-steps li b {
+  font-size: 13px;
+  color: var(--muted);
+}
+.wallet-steps li span {
+  font-size: 11.5px;
+  color: var(--faint);
+}
+.wallet-steps li.is-next::before {
+  border-color: var(--amber);
+  color: var(--amber);
+}
+.wallet-steps li.is-next b {
+  color: var(--text);
+}
+.wallet-steps li.is-done::before {
+  content: "✓";
+  border-color: var(--mint);
+  background: rgba(69, 230, 176, 0.16);
+  color: var(--mint);
+}
+.wallet-steps li.is-done b {
+  color: var(--text);
+}
+.wallet-steps li.is-done span {
+  color: var(--mint);
+}
+.quick-brief {
+  display: grid;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(69, 230, 176, 0.2);
+}
+.quick-brief textarea {
+  resize: vertical;
+  min-height: 76px;
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.quick-brief-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+.quick-brief-budget {
+  position: relative;
+}
+.quick-brief-budget span {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+  font-size: 14px;
+}
+.quick-brief-budget .input {
+  padding-left: 24px;
+}

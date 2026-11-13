@@ -91,8 +91,9 @@ export async function completeWalletLinkAction(signedXdr: string): Promise<Actio
   const viewer = await requireViewer("/console/profile");
   if (typeof signedXdr !== "string" || signedXdr.length > 20_000) return { ok: false, message: "The signed transaction is not valid." };
   try {
-    const publicKey = await completeWalletLink(await getDb(), viewer.id, signedXdr);
-    revalidatePath("/console/profile");
+    const horizon = createHorizon();
+    const publicKey = await completeWalletLink(await getDb(), viewer.id, signedXdr, async (key) => (await getAccountSummary(horizon, key)).exists);
+    revalidatePath("/console", "layout");
     return { ok: true, data: { publicKey } };
   } catch (error) {
     return fail(error);
