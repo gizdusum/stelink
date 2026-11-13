@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./cities": "./src/cities.ts"
+    "./cities": "./src/cities.ts",
+    "./ask": "./src/ask.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

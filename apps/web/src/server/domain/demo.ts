@@ -3,6 +3,7 @@ import type { ProjectCategory } from "@stelink/shared";
 import { findCity } from "@stelink/shared/cities";
 import { and, eq } from "drizzle-orm";
 import { acceptProposal, confirmAgreement } from "./deals";
+import { WORLD_PEOPLE, WORLD_PROJECTS } from "./demo-world";
 import { rankProviders } from "./matching";
 import { getProfile, listProviders } from "./profiles";
 
@@ -21,7 +22,7 @@ type DemoPerson = {
   provider: boolean;
 };
 
-const PEOPLE: DemoPerson[] = [
+const CORE_PEOPLE: DemoPerson[] = [
   { id: "demo-amara", name: "Amara Okafor", headline: "Product designer for fintech and marketplaces", bio: "Eight years designing mobile and web products. I work in Figma and hand over build-ready files.", cityId: "2332459", timezone: "Africa/Lagos", languages: ["English"], skills: ["Figma", "UI design", "Design systems", "Webflow"], provider: true },
   { id: "demo-kerem", name: "Kerem Aydın", headline: "Full-stack developer, React and Node", bio: "I build and fix production web apps. Comfortable with payments, testing and performance work.", cityId: "745044", timezone: "Europe/Istanbul", languages: ["Turkish", "English"], skills: ["React", "Next.js", "TypeScript", "Node.js", "Playwright"], provider: true },
   { id: "demo-luiza", name: "Luiza Carvalho", headline: "Translator and localisation lead, PT / EN / ES", bio: "Native Brazilian Portuguese. I localise products, onboarding and help centres with a review pass.", cityId: "3448439", timezone: "America/Sao_Paulo", languages: ["Portuguese", "English", "Spanish"], skills: ["Portuguese", "Spanish", "Localization", "Copywriting"], provider: true },
@@ -48,7 +49,7 @@ type DemoProject = {
   daysAgo: number;
 };
 
-const PROJECTS: DemoProject[] = [
+const CORE_PROJECTS: DemoProject[] = [
   { id: "0d5e7a10-0000-4000-8000-000000000001", client: "demo-northwind", title: "Redesign our online shop's product pages", description: "Our product pages are cluttered and convert poorly on phones. We need a cleaner layout with clear photos, roast notes and a faster checkout button.\n\nDeliverables: Figma designs for product, cart and checkout pages, plus a short handover call.", category: "design", budget: [90000, 160000], skills: ["Figma", "UI design", "E-commerce"], daysAgo: 1 },
   { id: "0d5e7a10-0000-4000-8000-000000000002", client: "demo-solara", title: "Fix booking bugs in our Next.js app", description: "Patients sometimes see a blank screen after choosing a time slot on mobile Safari. Reproduce it, fix it, and add tests so it stays fixed.\n\nDone when the booking flow passes on iOS Safari and Chrome with automated tests.", category: "development", budget: [60000, 60000], skills: ["Next.js", "TypeScript", "Playwright"], daysAgo: 2 },
   { id: "0d5e7a10-0000-4000-8000-000000000003", client: "demo-paperboat", title: "Translate a picture book from Portuguese to English", description: "About 1,800 words of playful, rhyming text. We need a translation that keeps the rhythm, plus one round of revisions with our editor.", category: "translation", budget: [35000, 55000], skills: ["Portuguese", "Copywriting"], daysAgo: 3 },
@@ -59,12 +60,16 @@ const PROJECTS: DemoProject[] = [
   { id: "0d5e7a10-0000-4000-8000-000000000008", client: "demo-kite", title: "Brand refresh and one-page website", description: "We outgrew our logo. Looking for a simple identity and a one-page Webflow site that explains what we do and takes sign-ups.", category: "design", budget: [80000, 140000], skills: ["Branding", "Webflow"], daysAgo: 8 },
 ];
 
+const PEOPLE: DemoPerson[] = [...CORE_PEOPLE, ...WORLD_PEOPLE];
+const PROJECTS: DemoProject[] = [...CORE_PROJECTS, ...WORLD_PROJECTS];
+
 const DAY = 86_400_000;
 
-/** Inserts the sample people and projects once. Safe to call on every start. */
+/** Inserts any missing sample people and projects. Safe to call on every start. */
 export async function ensureDemoData(db: Db): Promise<void> {
-  const [present] = await db.select({ id: profiles.userId }).from(profiles).where(eq(profiles.isDemo, true)).limit(1);
-  if (present) return;
+  // Inserts are idempotent, so new samples are added to an existing database too.
+  const present = await db.select({ id: projects.id }).from(projects).where(eq(projects.isDemo, true));
+  if (present.length >= PROJECTS.length) return;
 
   await db.transaction(async (tx) => {
     for (const person of PEOPLE) {

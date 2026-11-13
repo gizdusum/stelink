@@ -1,3 +1,4 @@
+import { FAUCETS } from "@stelink/stellar/config";
 import Link from "next/link";
 import { DemoButton } from "@/components/landing/DemoButton";
 import { Footer } from "@/components/landing/Footer";
@@ -35,7 +36,8 @@ const DEMO_STEPS = [
   "Enter the demo. No email, no password, no install.",
   "Post the sample project. Demo providers reply with proposals right away.",
   "Accept one. That creates the agreement both sides are bound to.",
-  "Connect a testnet wallet, review the transaction and sign it.",
+  "Ask the globe in plain words, for example: developer jobs in Los Angeles. It flies there and marks what it finds.",
+  "Connect a Stellar testnet wallet, review the transaction and sign it with test XLM.",
   "Open the transaction on a public explorer and check it yourself.",
 ];
 
@@ -145,6 +147,18 @@ export default async function LandingPage() {
               ) : (
                 <DemoButton>Enter the demo</DemoButton>
               )}
+              <p className="lp-faucets">
+                Need test tokens for your own wallet?{" "}
+                <a href={FAUCETS.friendbotLab} target="_blank" rel="noreferrer noopener">
+                  Test XLM from Friendbot ↗
+                </a>
+                <a href={FAUCETS.circleUsdc} target="_blank" rel="noreferrer noopener">
+                  Test USDC from Circle ↗
+                </a>
+                <a href={FAUCETS.freighter} target="_blank" rel="noreferrer noopener">
+                  Freighter wallet ↗
+                </a>
+              </p>
             </header>
             <ol className="lp-demo-steps">
               {DEMO_STEPS.map((step, index) => (

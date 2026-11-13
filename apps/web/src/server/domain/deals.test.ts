@@ -131,7 +131,9 @@ describe("demo sandbox", () => {
   it("seeds demo people and projects once", async () => {
     await ensureDemoData(handle.db);
     const demoProjects = (await listOpenProjects(handle.db)).filter((row) => row.isDemo);
-    expect(demoProjects).toHaveLength(8);
+    expect(demoProjects).toHaveLength(52);
+    await ensureDemoData(handle.db);
+    expect((await listOpenProjects(handle.db)).filter((row) => row.isDemo)).toHaveLength(52);
     expect(demoProjects.every((row) => row.lat !== null && row.locationName)).toBe(true);
   });
 
@@ -179,9 +181,11 @@ describe("demo sandbox", () => {
 
   it("finds work near a chosen city", async () => {
     const nearLagos = await listOpenProjects(handle.db, { city: "2332459" });
-    expect(nearLagos).toEqual([]);
+    expect(nearLagos.length).toBeGreaterThan(0);
+    expect(nearLagos.every((row) => ["Lagos", "Accra"].includes(row.locationName ?? ""))).toBe(true);
     const nearToronto = await listOpenProjects(handle.db, { city: "6167865" });
-    expect(nearToronto.length).toBeGreaterThan(0);
-    expect(nearToronto.every((row) => row.locationName === "Toronto")).toBe(true);
+    // Nearest first, and nothing from another continent.
+    expect(nearToronto[0]?.locationName).toBe("Toronto");
+    expect(nearToronto.some((row) => row.locationName === "Istanbul")).toBe(false);
   });
 });

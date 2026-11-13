@@ -152,11 +152,22 @@ test("a guest walks the demo up to the payment step without signing up", async (
   await expect(page.getByText("Stellar Testnet").first()).toBeVisible();
   await expect(page.getByRole("link", { name: /Friendbot/ })).toBeVisible();
 
-  // Flying to a city narrows the list to work near it.
-  await page.getByPlaceholder(/Fly to a city/).fill("Toronto");
-  await page.getByRole("option", { name: /Toronto/ }).first().click();
-  await expect(page).toHaveURL(/city=/);
-  await expect(page.getByText(/Work within/)).toBeVisible();
+  // A plain sentence flies the globe to the city and lists what is near it, without leaving the page.
+  const before = page.url();
+  await page.getByLabel("Describe what you are looking for").fill("I'm a developer in Los Angeles looking for work");
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await expect(page.getByText(/open development projects within 600 km of Los Angeles/)).toBeVisible();
+  await expect(page.getByRole("list", { name: "Search results" }).getByRole("listitem").first()).toBeVisible();
+  expect(page.url()).toBe(before);
+  await page.getByRole("button", { name: /React Native developer/ }).click();
+  await expect(page.getByRole("link", { name: /Open brief and send a proposal/ })).toBeVisible();
+  await page.getByRole("button", { name: "Clear search" }).click();
+  await expect(page.getByRole("list", { name: "Search results" })).toHaveCount(0);
+
+  // The wallet can be connected from the top bar; this test stops before anything touches the network.
+  await page.getByRole("button", { name: /Connect testnet wallet/ }).click();
+  await expect(page.getByRole("dialog", { name: "Testnet wallet" }).getByRole("button", { name: "Connect Freighter" })).toBeVisible();
+  await page.keyboard.press("Escape");
 
   // The sample project is private to the guest and demo providers answer it.
   await page.getByRole("button", { name: "Post a sample project" }).click();

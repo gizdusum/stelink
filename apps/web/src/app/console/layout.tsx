@@ -1,6 +1,7 @@
 import { FAUCETS } from "@stelink/stellar/config";
 import Link from "next/link";
 import { signOutAction } from "@/app/actions/auth";
+import { WalletChip } from "@/components/console/WalletChip";
 import { requireViewer } from "@/server/session";
 
 export default async function ConsoleLayout({ children }: { children: React.ReactNode }) {
@@ -17,6 +18,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
           <Link href="/console/profile">Profile</Link>
         </nav>
         <div className="ck-account">
+          <WalletChip />
           <span className="ck-email" title={viewer.isGuest ? "Demo session" : viewer.email}>
             {viewer.isGuest ? "Demo guest" : viewer.email}
           </span>

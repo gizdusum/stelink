@@ -1,12 +1,24 @@
 "use client";
 
-import { geoInterpolate } from "d3-geo";
+import { geoDistance, geoInterpolate } from "d3-geo";
 import { useEffect, useRef, useState } from "react";
 import borderLines from "./borders.generated.json";
 import landDots from "./land-dots.generated.json";
 
-export type GlobePin = { id: string; lat: number; lng: number; color: string; label: string };
-export type GlobeArc = { from: [number, number]; to: [number, number]; color: string };
+/** Extra lines shown when a pin is hovered. */
+export type GlobePinDetail = { title: string; meta?: string; lines?: string[] };
+export type GlobePin = {
+  id: string;
+  lat: number;
+  lng: number;
+  color: string;
+  label: string;
+  /** Stars mark search results; dots mark everything else. */
+  shape?: "dot" | "star";
+  detail?: GlobePinDetail;
+};
+/** A route between two places. `laser` draws it as a bright beam that shoots out from `from`. */
+export type GlobeArc = { from: [number, number]; to: [number, number]; color: string; laser?: boolean };
 /** A place to fly to. `zoom` is a multiple of the resting size. */
 export type GlobeFocus = { lat: number; lng: number; zoom: number; label?: string | null };
 
@@ -21,7 +33,7 @@ type Props = {
   interactive?: boolean;
   /** Show zoom buttons and zoom with the mouse wheel. */
   controls?: boolean;
-  /** Draw the embossed "Built on Stellar" seal on the sphere. */
+  /** Emboss the "Built on Stellar" wordmark into the surface, so it turns with the land. */
   seal?: boolean;
   /** Longitude/latitude facing the viewer on first paint. */
   initialCenter?: [number, number];
@@ -30,7 +42,7 @@ type Props = {
 
 const RAD = Math.PI / 180;
 const MIN_ZOOM = 1;
-const MAX_ZOOM = 5;
+const MAX_ZOOM = 7;
 
 const DOTS = landDots as number[];
 const DOT_COUNT = DOTS.length / 2;
@@ -59,6 +71,100 @@ const borderData = BORDERS.map((line) => {
   }
   return { count, lng, sin, cos };
 });
+
+type Wordmark = { count: number; lng: Float32Array; sin: Float32Array; cos: Float32Array; tone: Int8Array };
+
+// The band of the sphere the wordmark is pressed into.
+const MARK_TOP = 33;
+const MARK_BOTTOM = -19;
+const MARK_PX_PER_DEG = 4;
+// Longitudes the two copies of the word are centred on, so one always faces the viewer.
+const MARK_CENTRES = [22, -158];
+
+/**
+ * Rasterises the wordmark into a strip of longitude and latitude, then keeps
+ * only what an emboss needs: the edges that would catch light (tone 1), the
+ * edges that would fall in shadow (tone -1) and a sparse fill (tone 0).
+ * The points live on the sphere, so they rotate and zoom with the land.
+ */
+function buildWordmark(displayFont: string, monoFont: string): Wordmark | null {
+  const width = 360 * MARK_PX_PER_DEG;
+  const height = (MARK_TOP - MARK_BOTTOM) * MARK_PX_PER_DEG;
+  const strip = document.createElement("canvas");
+  strip.width = width;
+  strip.height = height;
+  const ink = strip.getContext("2d", { willReadFrequently: true });
+  if (!ink) return null;
+  ink.fillStyle = "#fff";
+  ink.textAlign = "center";
+  ink.textBaseline = "alphabetic";
+
+  const wordWidth = 132 * MARK_PX_PER_DEG;
+  ink.font = `800 100px ${displayFont}`;
+  const size = (100 * wordWidth) / Math.max(1, ink.measureText("STELLAR").width);
+  const spaced = (text: string, x: number, y: number, gap: number) => {
+    const letters = [...text];
+    const total = letters.reduce((sum, letter) => sum + ink.measureText(letter).width + gap, -gap);
+    let pen = x - total / 2;
+    ink.textAlign = "left";
+    for (const letter of letters) {
+      ink.fillText(letter, pen, y);
+      pen += ink.measureText(letter).width + gap;
+    }
+    ink.textAlign = "center";
+  };
+  for (const centre of MARK_CENTRES) {
+    const x = (centre + 180) * MARK_PX_PER_DEG;
+    const baseline = height * 0.74;
+    ink.font = `800 ${size}px ${displayFont}`;
+    ink.fillText("STELLAR", x, baseline);
+    ink.font = `600 ${size * 0.15}px ${monoFont}`;
+    spaced("BUILT ON", x, baseline - size * 0.84, size * 0.11);
+    spaced("TESTNET  ·  USDC", x, baseline + size * 0.27, size * 0.07);
+  }
+
+  const data = ink.getImageData(0, 0, width, height).data;
+  const solid = (x: number, y: number) =>
+    y >= 0 && y < height && (data[(y * width + ((x + width) % width)) * 4 + 3] ?? 0) > 110;
+  const lng: number[] = [];
+  const lat: number[] = [];
+  const tone: number[] = [];
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (!solid(x, y)) continue;
+      const left = solid(x - 1, y);
+      const right = solid(x + 1, y);
+      const up = solid(x, y - 1);
+      const down = solid(x, y + 1);
+      let kind: number;
+      if (left && right && up && down) {
+        if (x % 3 !== 0 || y % 3 !== 0) continue;
+        kind = 0;
+      } else {
+        // Light comes from the upper left: edges facing it shine, the opposite ones are in shadow.
+        const facing = (left ? 0 : 1) + (up ? 0 : 1) - (right ? 0 : 1) - (down ? 0 : 1);
+        kind = facing >= 0 ? 1 : -1;
+      }
+      lng.push(x / MARK_PX_PER_DEG - 180);
+      lat.push(MARK_TOP - y / MARK_PX_PER_DEG);
+      tone.push(kind);
+    }
+  }
+  const count = lng.length;
+  const mark: Wordmark = {
+    count,
+    lng: new Float32Array(count),
+    sin: new Float32Array(count),
+    cos: new Float32Array(count),
+    tone: Int8Array.from(tone),
+  };
+  for (let i = 0; i < count; i++) {
+    mark.lng[i] = (lng[i] ?? 0) * RAD;
+    mark.sin[i] = Math.sin((lat[i] ?? 0) * RAD);
+    mark.cos[i] = Math.cos((lat[i] ?? 0) * RAD);
+  }
+  return mark;
+}
 
 type Projected = { x: number; y: number; z: number };
 
@@ -98,7 +204,7 @@ export function Globe({
 }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [tooltip, setTooltip] = useState<{ x: number; y: number; label: string } | null>(null);
+  const [tooltip, setTooltip] = useState<{ x: number; y: number; label: string; detail?: GlobePinDetail } | null>(null);
 
   // Latest props for the animation loop, which is set up only once.
   const live = useRef({ pins, arcs, selectedId, onSelect, interactive, controls, seal, focus });
@@ -155,7 +261,9 @@ export function Globe({
     let timer = 0;
     let last = performance.now();
     let visible = true;
-    let hits: { id: string; x: number; y: number; label: string }[] = [];
+    let hits: { id: string; x: number; y: number; label: string; detail?: GlobePinDetail }[] = [];
+    let wordmark: Wordmark | null = null;
+    const beamStart = new Map<string, number>();
     const interpolators = new Map<string, (t: number) => [number, number]>();
     const displayFont = getComputedStyle(document.documentElement).getPropertyValue("--font-display") || "sans-serif";
     const monoFont = getComputedStyle(document.documentElement).getPropertyValue("--font-mono") || "monospace";
@@ -173,71 +281,59 @@ export function Globe({
       if (reduceMotion) draw(performance.now());
     }
 
-    function drawSeal(cx: number, cy: number, r0: number, alpha: number) {
-      if (!ctx || alpha <= 0.01) return;
-      const radius = r0 * 0.4;
-      const x = cx + r0 * 0.36;
-      const y = cy + r0 * 0.4;
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.rotate(-0.21);
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-
-      // A blind emboss: the same shapes drawn twice, a dark copy shifted down
-      // and right and a light copy shifted up and left, like a pressed seal.
-      const passes: [number, number, string][] = [
-        [1.4, 1.4, `rgba(0,0,0,${0.5 * alpha})`],
-        [-1, -1, `rgba(214,255,240,${0.34 * alpha})`],
-      ];
-      for (const [dx, dy, color] of passes) {
-        ctx.save();
-        ctx.translate(dx, dy);
-        ctx.strokeStyle = color;
-        ctx.fillStyle = color;
-        ctx.lineWidth = Math.max(1, radius * 0.022);
+    /** The wordmark, pressed into the surface: light edges, shadow edges and a faint body. */
+    function drawWordmark(cx: number, cy: number, r: number, alpha: number, sin0: number, cos0: number, cLng: number) {
+      if (!ctx || !wordmark || alpha <= 0.01) return;
+      const mark = wordmark;
+      const size = clamp((r * RAD) / MARK_PX_PER_DEG * 1.25, 1, 3.2);
+      const half = size / 2;
+      // Border rails above and below the band, like the rim of a die.
+      for (const [rail, shift, colour] of [
+        [MARK_TOP + 1.4, 0.9, `rgba(0,0,0,${0.5 * alpha})`],
+        [MARK_TOP + 1.4, -0.6, `rgba(214,255,240,${0.3 * alpha})`],
+        [MARK_BOTTOM - 1.4, 0.9, `rgba(0,0,0,${0.5 * alpha})`],
+        [MARK_BOTTOM - 1.4, -0.6, `rgba(214,255,240,${0.3 * alpha})`],
+      ] as [number, number, string][]) {
+        ctx.strokeStyle = colour;
+        ctx.lineWidth = 1;
         ctx.beginPath();
-        ctx.arc(0, 0, radius, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.lineWidth = Math.max(0.8, radius * 0.01);
-        ctx.beginPath();
-        ctx.arc(0, 0, radius * 0.93, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.arc(0, 0, radius * 0.63, 0, Math.PI * 2);
-        ctx.stroke();
-
-        // Ticks around the rim, like the milled edge of a seal.
-        for (let i = 0; i < 72; i++) {
-          const a = (i / 72) * Math.PI * 2;
-          ctx.beginPath();
-          ctx.moveTo(Math.cos(a) * radius * 0.955, Math.sin(a) * radius * 0.955);
-          ctx.lineTo(Math.cos(a) * radius * 0.985, Math.sin(a) * radius * 0.985);
-          ctx.stroke();
+        let pen = false;
+        for (let lng = -180; lng <= 180; lng += 4) {
+          project(lng, rail, state.lng, state.lat, scratch);
+          if (scratch.z <= 0.05) {
+            pen = false;
+            continue;
+          }
+          if (pen) ctx.lineTo(cx + scratch.x * r + shift, cy - scratch.y * r + shift);
+          else ctx.moveTo(cx + scratch.x * r + shift, cy - scratch.y * r + shift);
+          pen = true;
         }
-
-        // Text running around the ring.
-        const ring = "BUILT ON STELLAR  ·  TESTNET  ·  BUILT ON STELLAR  ·  TESTNET  ·  ";
-        ctx.font = `600 ${radius * 0.115}px ${monoFont}`;
-        const step = (Math.PI * 2) / ring.length;
-        for (let i = 0; i < ring.length; i++) {
-          ctx.save();
-          ctx.rotate(i * step - Math.PI / 2);
-          ctx.translate(0, -radius * 0.78);
-          ctx.fillText(ring[i] ?? "", 0, 0);
-          ctx.restore();
-        }
-
-        // Centre wording.
-        ctx.font = `600 ${radius * 0.1}px ${monoFont}`;
-        ctx.fillText("BUILT ON", 0, -radius * 0.27);
-        ctx.font = `800 ${radius * 0.25}px ${displayFont}`;
-        ctx.fillText("STELLAR", 0, radius * 0.005);
-        ctx.font = `600 ${radius * 0.085}px ${monoFont}`;
-        ctx.fillText("USDC · TESTNET", 0, radius * 0.29);
-        ctx.restore();
+        ctx.stroke();
       }
-      ctx.restore();
+      for (const pass of [0, -1, 1]) {
+        ctx.fillStyle =
+          pass === 1
+            ? `rgba(224,255,244,${0.62 * alpha})`
+            : pass === -1
+              ? `rgba(0,3,4,${0.7 * alpha})`
+              : `rgba(150,235,212,${0.11 * alpha})`;
+        const grow = pass === 0 ? size * 2.4 : size;
+        const offset = pass === 0 ? grow / 2 : half;
+        for (let i = 0; i < mark.count; i++) {
+          if (mark.tone[i] !== pass) continue;
+          const lambda = (mark.lng[i] ?? 0) - cLng;
+          const cosPhi = mark.cos[i] ?? 0;
+          const sinPhi = mark.sin[i] ?? 0;
+          const cosLambda = Math.cos(lambda);
+          const z = sin0 * sinPhi + cos0 * cosPhi * cosLambda;
+          if (z <= 0.06) continue;
+          const px = cx + cosPhi * Math.sin(lambda) * r;
+          if (px < -4 || px > width + 4) continue;
+          const py = cy - (cos0 * sinPhi - sin0 * cosPhi * cosLambda) * r;
+          if (py < -4 || py > height + 4) continue;
+          ctx.fillRect(px - offset, py - offset, grow, grow);
+        }
+      }
     }
 
     function draw(now: number) {
@@ -376,6 +472,8 @@ export function Globe({
       }
       ctx.stroke();
 
+      if (live.current.seal) drawWordmark(cx, cy, r, clamp(2.5 - state.zoom, 0.16, 1), sin0, cos0, cLng);
+
       // Shading: darken toward the limb and add a soft highlight.
       const shade = ctx.createRadialGradient(cx - r * 0.25, cy - r * 0.3, r * 0.3, cx, cy, r);
       shade.addColorStop(0, "rgba(0,0,0,0)");
@@ -389,7 +487,6 @@ export function Globe({
       ctx.fillStyle = shine;
       ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
 
-      if (live.current.seal) drawSeal(cx, cy, r0, clamp(1.9 - state.zoom, 0, 1));
       ctx.restore();
 
       // Rim light.
@@ -403,7 +500,8 @@ export function Globe({
       ctx.arc(cx, cy, r, 0, Math.PI * 2);
       ctx.stroke();
 
-      // Arcs between places, with a travelling pulse.
+      // Routes between places. Plain arcs carry a travelling pulse; lasers shoot out from their origin.
+      const liveKeys = new Set<string>();
       for (let a = 0; a < currentArcs.length; a++) {
         const arc = currentArcs[a];
         if (!arc) continue;
@@ -413,13 +511,24 @@ export function Globe({
           interpolate = geoInterpolate(arc.from, arc.to);
           interpolators.set(key, interpolate);
         }
-        ctx.strokeStyle = arc.color;
-        ctx.lineWidth = 1.1;
-        ctx.globalAlpha = 0.5;
+        // Short hops stay close to the ground, long ones rise higher.
+        const height0 = Math.min(0.1, geoDistance(arc.from, arc.to) * 0.22);
+        let reach = 1;
+        if (arc.laser) {
+          liveKeys.add(key);
+          let started = beamStart.get(key);
+          if (started === undefined) {
+            started = now + a * 90;
+            beamStart.set(key, started);
+          }
+          reach = reduceMotion ? 1 : clamp((now - started) / 900, 0, 1);
+          if (reach <= 0) continue;
+        }
+        const steps = 44;
+        const last = Math.max(1, Math.round(steps * reach));
         ctx.beginPath();
         let pen = false;
-        const steps = 44;
-        for (let s = 0; s <= steps; s++) {
+        for (let s = 0; s <= last; s++) {
           const [lng, lat] = interpolate(s / steps);
           project(lng, lat, state.lng, state.lat, scratch);
           if (scratch.z <= 0.02) {
@@ -427,13 +536,40 @@ export function Globe({
             continue;
           }
           // Lift the arc off the surface so it reads as a route, not a border.
-          const lift = 1 + Math.sin((s / steps) * Math.PI) * 0.1;
+          const lift = 1 + Math.sin((s / steps) * Math.PI) * height0;
           const px = cx + scratch.x * r * lift;
           const py = cy - scratch.y * r * lift;
           if (pen) ctx.lineTo(px, py);
           else ctx.moveTo(px, py);
           pen = true;
         }
+        if (arc.laser) {
+          ctx.lineCap = "round";
+          ctx.strokeStyle = arc.color;
+          ctx.shadowColor = arc.color;
+          ctx.shadowBlur = 16;
+          ctx.globalAlpha = 0.28;
+          ctx.lineWidth = 4.5;
+          ctx.stroke();
+          ctx.globalAlpha = 0.95;
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+          ctx.shadowBlur = 0;
+          // A bright core that streams outward.
+          ctx.strokeStyle = "#f2fffa";
+          ctx.globalAlpha = 0.85;
+          ctx.lineWidth = 1;
+          ctx.setLineDash([5, 13]);
+          ctx.lineDashOffset = reduceMotion ? 0 : -now / 28;
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.globalAlpha = 1;
+          ctx.lineCap = "butt";
+          continue;
+        }
+        ctx.strokeStyle = arc.color;
+        ctx.lineWidth = 1.1;
+        ctx.globalAlpha = 0.5;
         ctx.stroke();
         ctx.globalAlpha = 1;
 
@@ -442,7 +578,7 @@ export function Globe({
           const [lng, lat] = interpolate(t);
           project(lng, lat, state.lng, state.lat, scratch);
           if (scratch.z > 0.02) {
-            const lift = 1 + Math.sin(t * Math.PI) * 0.1;
+            const lift = 1 + Math.sin(t * Math.PI) * height0;
             ctx.fillStyle = "#eafff6";
             ctx.shadowColor = arc.color;
             ctx.shadowBlur = 10;
@@ -453,6 +589,8 @@ export function Globe({
           }
         }
       }
+      // Forget beams that are gone, so they shoot again if they come back.
+      for (const key of beamStart.keys()) if (!liveKeys.has(key)) beamStart.delete(key);
 
       // The place we flew to: a beacon and its name.
       if (currentFocus && state.following) {
@@ -515,24 +653,38 @@ export function Globe({
         ctx.globalAlpha = 1;
         ctx.fillStyle = pin.color;
         ctx.shadowColor = pin.color;
-        ctx.shadowBlur = active ? 20 : 11;
+        ctx.shadowBlur = active ? 22 : 12;
         ctx.beginPath();
-        ctx.arc(px, py, base, 0, Math.PI * 2);
+        if (pin.shape === "star") {
+          const outer = active ? 11 : 8.5;
+          const turn = reduceMotion ? 0 : Math.sin(now / 900 + p) * 0.12;
+          for (let k = 0; k < 10; k++) {
+            const angle = -Math.PI / 2 + turn + (k * Math.PI) / 5;
+            const radius = k % 2 === 0 ? outer : outer * 0.44;
+            const sx = px + Math.cos(angle) * radius;
+            const sy = py + Math.sin(angle) * radius;
+            if (k === 0) ctx.moveTo(sx, sy);
+            else ctx.lineTo(sx, sy);
+          }
+          ctx.closePath();
+        } else {
+          ctx.arc(px, py, base, 0, Math.PI * 2);
+        }
         ctx.fill();
         ctx.shadowBlur = 0;
-        ctx.fillStyle = "rgba(255,255,255,0.85)";
+        ctx.fillStyle = "rgba(255,255,255,0.9)";
         ctx.beginPath();
-        ctx.arc(px, py, base * 0.32, 0, Math.PI * 2);
+        ctx.arc(px, py, pin.shape === "star" ? 1.7 : base * 0.32, 0, Math.PI * 2);
         ctx.fill();
 
         if (pin.id === currentSelected) {
           ctx.strokeStyle = "#eafff6";
           ctx.lineWidth = 1.5;
           ctx.beginPath();
-          ctx.arc(px, py, base + 4.5, 0, Math.PI * 2);
+          ctx.arc(px, py, (pin.shape === "star" ? 10 : base) + 4.5, 0, Math.PI * 2);
           ctx.stroke();
         }
-        if (pin.label) hits.push({ id: pin.id, x: px, y: py, label: pin.label });
+        if (pin.label) hits.push({ id: pin.id, x: px, y: py, label: pin.label, detail: pin.detail });
       }
     }
 
@@ -589,7 +741,7 @@ export function Globe({
       const hit = pinAt(event);
       state.hoverId = hit?.id ?? null;
       canvas.style.cursor = hit ? "pointer" : "grab";
-      setTooltip(hit ? { x: hit.x, y: hit.y, label: hit.label } : null);
+      setTooltip(hit ? { x: hit.x, y: hit.y, label: hit.label, detail: hit.detail } : null);
     }
 
     function onPointerUp(event: PointerEvent) {
@@ -630,8 +782,17 @@ export function Globe({
     canvas.addEventListener("pointerleave", onPointerLeave);
     canvas.addEventListener("wheel", onWheel, { passive: false });
     resize();
-    // Web fonts may arrive after the first frame; the seal uses them.
-    void document.fonts?.ready.then(() => reduceMotion && draw(performance.now()));
+    // The wordmark is cut from the web fonts, so wait for them before pressing it.
+    const pressWordmark = () => {
+      if (live.current.seal && !wordmark) wordmark = buildWordmark(displayFont, monoFont);
+      if (reduceMotion) draw(performance.now());
+    };
+    if (document.fonts?.ready) {
+      void Promise.all([document.fonts.load(`800 40px ${displayFont}`), document.fonts.load(`600 20px ${monoFont}`)])
+        .catch(() => undefined)
+        .then(() => document.fonts.ready)
+        .then(pressWordmark);
+    } else pressWordmark();
     if (reduceMotion) {
       // No ambient motion, but still settle on a new destination and redraw on interaction.
       timer = window.setInterval(() => draw(performance.now()), 100);
@@ -657,8 +818,18 @@ export function Globe({
       <div ref={wrapRef} className="globe-stage" aria-hidden="true">
         <canvas ref={canvasRef} className="globe-canvas" style={{ cursor: interactive ? "grab" : "default" }} />
         {tooltip && (
-          <span className="globe-tip" style={{ left: tooltip.x, top: tooltip.y }}>
-            {tooltip.label}
+          <span className={`globe-tip ${tooltip.detail ? "is-rich" : ""} ${tooltip.y < 190 ? "is-below" : ""}`} style={{ left: tooltip.x, top: tooltip.y }}>
+            {tooltip.detail ? (
+              <>
+                <b>{tooltip.detail.title}</b>
+                {tooltip.detail.meta && <i>{tooltip.detail.meta}</i>}
+                {tooltip.detail.lines?.map((line) => (
+                  <span key={line}>{line}</span>
+                ))}
+              </>
+            ) : (
+              tooltip.label
+            )}
           </span>
         )}
       </div>

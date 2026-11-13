@@ -8,7 +8,7 @@ Stelink connects freelancers and small businesses to real work, with clear agree
 
 ## Try it
 
-Open https://stelink.app and press **Enter demo**. No sign-up or wallet install is needed: post the sample project, accept a proposal from a demo provider, connect a testnet wallet, sign the payment and verify the transaction on a public explorer. Demo profiles and projects are sample data and are labelled "demo" everywhere.
+Open https://stelink.app and press **Enter demo**. Connect a testnet wallet from the top bar (a no-install demo wallet or Freighter); the faucet button there gives it test XLM. No sign-up or wallet install is needed: post the sample project, accept a proposal from a demo provider, connect a testnet wallet, sign the payment and verify the transaction on a public explorer. Demo profiles and projects are sample data and are labelled "demo" everywhere.
 
 ## What works today
 
@@ -17,7 +17,7 @@ Open https://stelink.app and press **Enter demo**. No sign-up or wallet install 
 | Accounts (email and password), guest demo sessions, sign out | Working, tested |
 | Profiles: roles, city, country, time zone, languages, skills | Working, tested |
 | Projects: create, edit, draft, publish, close | Working, tested |
-| Discovery: zoomable globe, fly-to-city search, text search, category filter | Working, tested |
+| Discovery: zoomable globe and plain-language search ("developer jobs in Los Angeles") that flies to the city and marks results, without leaving the page | Working, tested |
 | Explainable matching (deterministic, every point listed) | Working, tested |
 | Proposals and agreements accepted by both sides | Working, tested |
 | USDC payments on Stellar testnet, signed by the payer, confirmed from the ledger | Working, tested against testnet |

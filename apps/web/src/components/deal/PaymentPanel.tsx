@@ -19,8 +19,8 @@ import {
   shortKey,
   signTransaction,
   WalletError,
-  type ConnectedWallet,
 } from "@/lib/wallet";
+import { setWallet, useWallet } from "@/lib/wallet-store";
 
 type Props = {
   agreementId: string;
@@ -46,7 +46,8 @@ const stroopsToXlm = (stroops: string) => (Number(stroops) / 10_000_000).toFixed
 /** The payer's side of a payment: connect, review, sign, then watch it settle. */
 export function PaymentPanel({ agreementId, projectId, payeeName, payeeIsDemo, initialPayment }: Props) {
   const router = useRouter();
-  const [wallet, setWallet] = useState<ConnectedWallet | null>(null);
+  const wallet = useWallet();
+  const walletKey = wallet?.publicKey ?? null;
   const [account, setAccount] = useState<AccountSummary | null>(null);
   const [payment, setPayment] = useState<PaymentView | null>(initialPayment);
   const [busy, setBusy] = useState<Busy>(null);
@@ -65,6 +66,20 @@ export function PaymentPanel({ agreementId, projectId, payeeName, payeeIsDemo, i
     setAccount(result.data);
     return result.data;
   }, []);
+
+  // The wallet may have been connected from the top bar; read its balances here too.
+  useEffect(() => {
+    if (!walletKey) return;
+    let stale = false;
+    walletStatusAction(walletKey)
+      .then((result) => {
+        if (!stale && result.ok) setAccount(result.data);
+      })
+      .catch(() => undefined);
+    return () => {
+      stale = true;
+    };
+  }, [walletKey]);
 
   async function run(kind: Exclude<Busy, null>, task: () => Promise<void>) {
     setBusy(kind);
@@ -183,9 +198,10 @@ export function PaymentPanel({ agreementId, projectId, payeeName, payeeIsDemo, i
         </p>
       ) : !wallet ? (
         <div className="pay-step">
-          <h4>1. Connect a testnet wallet</h4>
+          <h4>1. Connect a Stellar testnet wallet</h4>
           <p className="pay-note">
-            You sign the payment yourself. Stelink never sees a secret key and cannot move funds for you.
+            You pay with test XLM and sign the payment yourself. Stelink never sees a secret key and cannot move funds
+            for you.
           </p>
           <div className="pay-choices">
             <button type="button" className="btn btn-primary" onClick={() => connect("demo")} disabled={busy !== null}>
@@ -243,6 +259,13 @@ export function PaymentPanel({ agreementId, projectId, payeeName, payeeIsDemo, i
               <button type="button" className="btn btn-primary" onClick={fund} disabled={busy !== null}>
                 Get test XLM from Friendbot
               </button>
+              <p className="pay-fine">
+                Or use the faucet in{" "}
+                <a href={FAUCETS.friendbotLab} target="_blank" rel="noreferrer noopener">
+                  Stellar Lab
+                </a>{" "}
+                with your wallet address, then come back.
+              </p>
             </div>
           ) : !review ? (
             <div className="pay-step">

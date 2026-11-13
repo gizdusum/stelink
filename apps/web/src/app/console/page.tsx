@@ -10,7 +10,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import type { CSSProperties } from "react";
 import { createSampleProjectAction } from "@/app/actions/demo";
-import { CityJump } from "@/components/console/CityJump";
 import { ConsoleGlobe } from "@/components/console/ConsoleGlobe";
 import { ProjectCard } from "@/components/console/ProjectCard";
 import { ProjectDetail } from "@/components/console/ProjectDetail";
@@ -81,7 +80,6 @@ export default async function ConsolePage({ searchParams }: { searchParams: Prom
       ? { lat: city.lat, lng: city.lng, zoom: 2.3, label: city.name }
       : null;
   const filtersActive = Boolean(filters.q || filters.category || city);
-  const cityLabel = city ? `${city.name}, ${findCountry(city.country)?.name ?? city.country}` : null;
 
   return (
     <div className={`ck-cockpit ${selected ? "has-selection" : ""}`}>
@@ -109,7 +107,7 @@ export default async function ConsolePage({ searchParams }: { searchParams: Prom
             <ol>
               <li>Post a sample project. Demo providers answer straight away.</li>
               <li>Accept a proposal. That creates the agreement.</li>
-              <li>Connect a testnet wallet and pay in USDC.</li>
+              <li>Connect a testnet wallet and pay with test XLM.</li>
               <li>Verify the transaction on a public explorer.</li>
             </ol>
             <form action={createSampleProjectAction}>
@@ -117,7 +115,7 @@ export default async function ConsolePage({ searchParams }: { searchParams: Prom
                 Post a sample project
               </SubmitButton>
             </form>
-            <p className="ck-guide-fine">Or browse the globe and send a proposal as a provider.</p>
+            <p className="ck-guide-fine">Or ask the globe for work near a city and send a proposal as a provider.</p>
           </div>
         )}
 
@@ -143,30 +141,6 @@ export default async function ConsolePage({ searchParams }: { searchParams: Prom
 
         {mode === "work" ? (
           <>
-            <form action="/console" method="get" className="ck-search" role="search">
-              <label htmlFor="q" className="sr-only">
-                Search open work
-              </label>
-              <input
-                id="q"
-                name="q"
-                type="search"
-                className="input"
-                placeholder="Search title or skill"
-                defaultValue={filters.q ?? ""}
-                maxLength={80}
-              />
-              {filters.category && <input type="hidden" name="category" value={filters.category} />}
-              {city && <input type="hidden" name="city" value={city.id} />}
-              <button type="submit" className="btn btn-ghost btn-sm">
-                Search
-              </button>
-            </form>
-            <CityJump
-              key={city?.id ?? "none"}
-              hrefBase={consoleHref({ mode, q: filters.q, category: filters.category })}
-              initial={city && cityLabel ? { id: city.id, label: cityLabel } : null}
-            />
             {city && (
               <p className="ck-near">
                 Work within {CITY_RADIUS_KM} km of <b>{city.name}</b>.{" "}
@@ -275,10 +249,6 @@ export default async function ConsolePage({ searchParams }: { searchParams: Prom
         <div className="ck-globe">
           <ConsoleGlobe pins={pins} selectedId={selected?.id ?? null} hrefs={hrefs} focus={focus} />
         </div>
-        <div className="ck-legend" aria-hidden="true">
-          <span className="eyebrow">{mode === "hire" ? "Your projects by status" : "Open work by category"}</span>
-          <span className="ck-legend-note">Pins show the client&apos;s city. Drag to turn, scroll or use + and − to zoom.</span>
-        </div>
         <div className="ck-deal">
           <span className="eyebrow">Deal path</span>
           <Lifecycle />
@@ -286,6 +256,7 @@ export default async function ConsolePage({ searchParams }: { searchParams: Prom
       </section>
 
       <aside className="ck-rail ck-right" aria-label="Project details">
+        <div id="ask-slot" />
         {selected ? (
           <>
             <Link href={consoleHref(base)} scroll={false} className="ck-back">

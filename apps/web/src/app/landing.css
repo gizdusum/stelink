@@ -477,3 +477,19 @@
 .lp-status-row {
   background: rgba(10, 17, 20, 0.9);
 }
+
+.lp-faucets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin-top: 18px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.lp-faucets a {
+  color: var(--mint);
+  font-weight: 600;
+}
+.lp-faucets a:hover {
+  text-decoration: underline;
+}
