@@ -4,8 +4,10 @@ import type { ProjectInput, ProposalInput } from "@stelink/shared";
 import { acceptProposal, submitProposal } from "./domain/deals";
 import { autoAcceptForDemoClient, autoConfirmForDemoProvider, respondToSandboxProject } from "./domain/demo";
 import { confirmAgreement } from "./domain/deals";
+import { recordAgreement } from "./domain/registry";
 import { createProject, publishProject } from "./domain/projects";
 import { requireWallet } from "./domain/wallets";
+import { getRegistry } from "./registry";
 import type { Viewer } from "./session";
 
 // Use-case level operations: a domain action plus the demo behaviour that
@@ -28,7 +30,7 @@ export async function publishDraft(db: Db, viewer: Viewer, projectId: string): P
 export async function acceptOffer(db: Db, viewer: Viewer, proposalId: string): Promise<Agreement> {
   await requireWallet(db, viewer.id);
   const agreement = await acceptProposal(db, viewer.id, proposalId);
-  return autoConfirmForDemoProvider(db, agreement);
+  return recordWhenActive(db, await autoConfirmForDemoProvider(db, agreement));
 }
 
 export async function sendProposal(
@@ -44,5 +46,11 @@ export async function sendProposal(
 
 export async function confirmTerms(db: Db, viewer: Viewer, agreementId: string): Promise<Agreement> {
   await requireWallet(db, viewer.id);
-  return confirmAgreement(db, viewer.id, agreementId);
+  return recordWhenActive(db, await confirmAgreement(db, viewer.id, agreementId));
+}
+
+/** Once both sides have accepted, the terms' fingerprint goes on Stellar. Failures are kept for a retry. */
+async function recordWhenActive(db: Db, agreement: Agreement): Promise<Agreement> {
+  if (agreement.status !== "active") return agreement;
+  return recordAgreement(db, getRegistry(), agreement.id);
 }

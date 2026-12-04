@@ -1,7 +1,8 @@
 import { auditEvents, type Db } from "@stelink/db";
 
 type AuditInput = {
-  actorId: string;
+  /** Null for actions Stelink takes itself, such as recording a fingerprint. */
+  actorId: string | null;
   action: string;
   entityType: string;
   entityId: string;

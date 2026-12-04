@@ -56,7 +56,7 @@ const STELLAR = [
   },
   {
     title: "Verifiable by anyone",
-    body: "Every payment has a public transaction record. Both sides can check it themselves instead of trusting a screenshot.",
+    body: "Every payment has a public transaction record, and every accepted agreement leaves a fingerprint in a Soroban contract. Both sides can check them instead of trusting a screenshot.",
   },
 ];
 
@@ -66,6 +66,8 @@ const STATUS = [
   { label: "Explainable matching and proposals", state: "live" },
   { label: "Agreements accepted by both sides", state: "live" },
   { label: "USDC payments on Stellar testnet, verified on the ledger", state: "live" },
+  { label: "Agreement fingerprints recorded in a Soroban contract", state: "live" },
+  { label: "Market check and local currency from the Reflector oracle", state: "live" },
   { label: "Messaging, email verification, reputation", state: "next" },
   { label: "Milestone payments with Soroban, after a security review", state: "later" },
   { label: "Mainnet and real funds, after legal and security review", state: "later" },

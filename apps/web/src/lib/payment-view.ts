@@ -1,4 +1,5 @@
 import type { Payment } from "@stelink/db";
+import type { MarketCheck } from "@/server/domain/oracle";
 
 /** What the browser needs to know about a payment. No internal ids beyond the payment's own. */
 export type PaymentView = {
@@ -19,6 +20,8 @@ export type PaymentView = {
   ledger: number | null;
   expiresAt: string;
   confirmedAt: string | null;
+  /** Real-market prices from the Reflector oracle, attached when a payment is prepared for review. */
+  market?: MarketCheck | null;
 };
 
 export function toPaymentView(payment: Payment): PaymentView {

@@ -28,6 +28,8 @@ export default defineConfig({
       STELINK_ALLOW_GENERATED_SECRET: "1",
       // The browser tests cannot reach the Stellar testnet, so the wallet gate is covered by unit tests instead.
       STELINK_REQUIRE_WALLET: "0",
+      // Nor can they write to Soroban; recording is covered by unit tests and a live run.
+      STELINK_REGISTRY: "off",
       BETTER_AUTH_URL: baseURL,
     },
   },

@@ -1434,3 +1434,73 @@ fieldset > legend {
 .quick-brief-budget .input {
   padding-left: 24px;
 }
+
+/* ---------- agreement record on Stellar ---------- */
+.rec {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid rgba(169, 150, 255, 0.35);
+  border-radius: 13px;
+  background: rgba(169, 150, 255, 0.05);
+}
+.rec-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 14px;
+}
+.rec-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--amber);
+}
+.rec-dot.is-on {
+  background: var(--violet);
+  box-shadow: 0 0 10px var(--violet);
+}
+.rec-hash {
+  font-size: 11.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.rec-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.rec-actions:empty {
+  display: none;
+}
+.rec-ok {
+  font-size: 13px;
+  color: var(--mint);
+}
+.rec-details summary {
+  font-size: 12.5px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.rec-details summary:hover {
+  color: var(--text);
+}
+.rec-terms {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: rgba(4, 8, 10, 0.6);
+  font-size: 11px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: #c7d3d2;
+}
+.pay-src {
+  font-size: 11px;
+  color: var(--faint);
+}
+.pay-warn {
+  color: var(--amber);
+}

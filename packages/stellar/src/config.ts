@@ -6,6 +6,7 @@ export type StellarNetwork = {
   label: string;
   passphrase: string;
   horizonUrl: string;
+  rpcUrl: string;
   friendbotUrl: string;
   usdc: { code: "USDC"; issuer: string };
 };
@@ -19,6 +20,7 @@ export const TESTNET: StellarNetwork = {
   label: "Stellar Testnet",
   passphrase: "Test SDF Network ; September 2015",
   horizonUrl: "https://horizon-testnet.stellar.org",
+  rpcUrl: "https://soroban-testnet.stellar.org",
   friendbotUrl: "https://friendbot.stellar.org",
   usdc: { code: "USDC", issuer: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5" },
 };
@@ -33,7 +35,29 @@ export const DEFAULT_DEMO_PAYEE = "GAWUCVUM6YJ4QXXM7SSIXG2HY3VUJBPXTUGW4YHJSUPYQ
 export const EXPLORER = {
   tx: (hash: string) => `https://stellar.expert/explorer/testnet/tx/${hash}`,
   account: (publicKey: string) => `https://stellar.expert/explorer/testnet/account/${publicKey}`,
+  contract: (id: string) => `https://stellar.expert/explorer/testnet/contract/${id}`,
 };
+
+/**
+ * Reflector price oracles on testnet (SEP-40 interface, 14 decimals, 5-minute
+ * resolution). Source: developers.stellar.org/docs/data/oracles/oracle-providers.
+ * `markets` quotes crypto assets in USD from external exchanges; `fx` quotes
+ * fiat currencies in USD.
+ */
+export const REFLECTOR = {
+  markets: "CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63",
+  fx: "CCSSOHTBL3LEWUCBBEB5NJFC2OKFRC74OWEIJIZLRJBGAAU4VMU5NV4W",
+  /** Fiat currencies the fx feed publishes. */
+  fxCurrencies: ["EUR", "GBP", "CHF", "CAD", "MXN", "ARS", "BRL", "THB"] as const,
+  site: "https://reflector.network",
+};
+
+/**
+ * Stelink's agreement registry (contracts/agreement-registry), deployed to
+ * testnet. It has no admin and holds no funds. Override with
+ * STELINK_REGISTRY_CONTRACT after a testnet reset and a fresh deploy.
+ */
+export const DEFAULT_REGISTRY_CONTRACT = "CAEBKWKWMMWO4A44SQ27JH2VKEFQ5WSRS6X3GZ3QMY6OL6LOCYWJCMPY";
 
 export const FAUCETS = {
   friendbotLab: "https://lab.stellar.org/account/fund?$=network$id=testnet&label=Testnet&horizonUrl=https:////horizon-testnet.stellar.org&rpcUrl=https:////soroban-testnet.stellar.org&passphrase=Test%20SDF%20Network%20/;%20September%202015;;",

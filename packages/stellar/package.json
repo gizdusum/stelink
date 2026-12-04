@@ -6,14 +6,16 @@
   "exports": {
     ".": "./src/index.ts",
     "./config": "./src/config.ts",
-    "./amounts": "./src/amounts.ts"
+    "./amounts": "./src/amounts.ts",
+    "./soroban": "./src/soroban.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "lint": "eslint src",
     "live": "tsx scripts/live-check.ts",
-    "setup-demo": "tsx scripts/setup-demo-payee.ts"
+    "setup-demo": "tsx scripts/setup-demo-payee.ts",
+    "deploy-registry": "tsx scripts/deploy-registry.ts"
   },
   "dependencies": {
     "@stellar/stellar-sdk": "^17.4.0"

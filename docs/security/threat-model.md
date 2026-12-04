@@ -26,3 +26,10 @@ Payments, wallets and smart contracts are not implemented, so their threats (rec
 - **Demo wallet.** Its secret lives in the visitor's browser storage. It is safe only because testnet funds are worthless; it must not exist on mainnet. XSS would expose it, another reason it stays testnet-only.
 - **Guest abuse.** Guest projects are sandboxed from public listings. Still open: rate limiting on demo entry and Friendbot use, and cleanup of old guest data.
 - **Open items:** email verification, rate limiting, managed Postgres with backups, CSP headers, a security review before any mainnet step.
+
+## Soroban registry and oracle (added with the hackathon slice)
+
+- **Forged records.** Records are namespaced by the recorder address and require its signature, so nobody can write a record that appears to come from Stelink. Records are write-once.
+- **Recorder key.** A testnet key on the server, used only for registry writes, holding only Friendbot XLM. Loss means someone could write records in Stelink's namespace for agreement ids that are not yet recorded; it cannot move user funds. Rotate by setting a new key; old records stay verifiable under the old address.
+- **Privacy.** Only fingerprints go on-chain. User ids appear only inside the hashed text, which stays with the two parties.
+- **Oracle trust.** Reflector prices are shown, never used to compute what is paid. A stale or missing price hides the market row.

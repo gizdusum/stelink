@@ -15,6 +15,13 @@
       "when": 1794525698591,
       "tag": "0001_narrow_may_parker",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796412420208,
+      "tag": "0002_overrated_juggernaut",
+      "breakpoints": true
     }
   ]
 }

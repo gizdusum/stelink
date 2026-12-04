@@ -5,6 +5,8 @@ import { Nav } from "@/components/landing/Nav";
 import { shortKeyServer as shortKey } from "@/lib/short-key";
 import { getDb } from "@/server/db";
 import { listConfirmedPayments } from "@/server/domain/ledger";
+import { listRecordedAgreements } from "@/server/domain/registry";
+import { getRegistry } from "@/server/registry";
 import { getViewer } from "@/server/session";
 import "../landing.css";
 
@@ -16,7 +18,9 @@ export const metadata: Metadata = {
 const when = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
 
 export default async function LedgerPage() {
-  const [viewer, ledger] = await Promise.all([getViewer(), listConfirmedPayments(await getDb())]);
+  const db = await getDb();
+  const [viewer, ledger, records] = await Promise.all([getViewer(), listConfirmedPayments(db), listRecordedAgreements(db)]);
+  const registry = getRegistry();
   return (
     <div className="lp">
       <Nav signedIn={Boolean(viewer)} />
@@ -75,6 +79,47 @@ export default async function LedgerPage() {
             ))}
           </div>
         )}
+        <section className="lg-records" aria-labelledby="records-title">
+          <h2 id="records-title">Agreement fingerprints on Soroban</h2>
+          <p>
+            When both sides accept the same terms, Stelink writes a SHA-256 fingerprint of those terms to a write-once
+            Soroban contract. Only the fingerprint is public; the terms stay between the two parties, who can check them
+            against the ledger at any time.{" "}
+            {registry.contractId && (
+              <a href={EXPLORER.contract(registry.contractId)} target="_blank" rel="noreferrer noopener" className="mono">
+                Contract {registry.contractId.slice(0, 6)}…{registry.contractId.slice(-4)} ↗
+              </a>
+            )}
+          </p>
+          {records.length === 0 ? (
+            <p className="lg-empty">No agreements have been recorded yet.</p>
+          ) : (
+            <div className="lg-table" role="table" aria-label="Recorded agreements">
+              <div className="lg-row lg-row-rec lg-head" role="row">
+                <span role="columnheader">Recorded (UTC)</span>
+                <span role="columnheader">Fingerprint</span>
+                <span role="columnheader">Transaction</span>
+              </div>
+              {records.map((record) => (
+                <div className="lg-row lg-row-rec" role="row" key={record.termsHash}>
+                  <span role="cell">{record.recordedAt ? when.format(record.recordedAt) : "—"}</span>
+                  <span role="cell" className="mono">
+                    {record.termsHash.slice(0, 16)}…
+                  </span>
+                  <span role="cell">
+                    {record.txHash === "recorded-earlier" ? (
+                      <span className="mono">ledger {record.ledger}</span>
+                    ) : (
+                      <a href={EXPLORER.tx(record.txHash)} target="_blank" rel="noreferrer noopener" className="mono">
+                        {record.txHash.slice(0, 10)}… ↗
+                      </a>
+                    )}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
       </main>
       <Footer />
     </div>

@@ -2,7 +2,7 @@
 
 import type { AccountSummary } from "@stelink/stellar";
 import { displayAmount } from "@stelink/stellar/amounts";
-import { EXPLORER, FAUCETS, TESTNET } from "@stelink/stellar/config";
+import { EXPLORER, FAUCETS, REFLECTOR, TESTNET } from "@stelink/stellar/config";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -308,6 +308,33 @@ export function PaymentPanel({ agreementId, projectId, payeeName, payeeIsDemo, i
                   <dt>Asset issuer</dt>
                   <dd className="mono">{shortKey(review.assetIssuer)} · Circle testnet</dd>
                 </div>
+                {review.market && (
+                  <div>
+                    <dt>
+                      Market check{" "}
+                      <a href={REFLECTOR.site} target="_blank" rel="noreferrer noopener" className="pay-src">
+                        Reflector
+                      </a>
+                    </dt>
+                    <dd>
+                      Provider receives ≈ ${review.market.receivedUsd.toFixed(2)}
+                      {review.market.maxSpendUsd !== null && (
+                        <>
+                          {" "}
+                          · you spend at most ≈ ${review.market.maxSpendUsd.toFixed(2)} at 1 XLM = ${review.market.xlmUsd?.toFixed(4)}
+                        </>
+                      )}
+                      {review.market.premiumPct !== null && Math.abs(review.market.premiumPct) > 5 && (
+                        <span className="pay-warn">
+                          {" "}
+                          · {Math.abs(review.market.premiumPct).toFixed(0)}% {review.market.premiumPct > 0 ? "above" : "below"} market.
+                          Testnet order books are not real markets, so gaps like this are normal here
+                          {review.market.premiumPct > 0 ? "; with real funds it would be a reason not to sign" : ""}.
+                        </span>
+                      )}
+                    </dd>
+                  </div>
+                )}
                 <div>
                   <dt>Network fee</dt>
                   <dd className="mono">up to {stroopsToXlm(review.feeStroops)} XLM</dd>

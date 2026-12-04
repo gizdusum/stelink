@@ -1,6 +1,6 @@
 import { CATEGORY_LABELS, formatBudgetRange, formatUsd, STATUS_LABELS } from "@stelink/shared";
 import { displayAmount, minorToStellarAmount } from "@stelink/stellar/amounts";
-import { TESTNET } from "@stelink/stellar/config";
+import { REFLECTOR, TESTNET } from "@stelink/stellar/config";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -16,6 +16,10 @@ import { consoleHref, countryName, formatDate } from "@/lib/format";
 import { toPaymentView } from "@/lib/payment-view";
 import { shortKeyServer } from "@/lib/short-key";
 import { WalletGate } from "@/components/console/WalletGate";
+import { AgreementRecord } from "@/components/deal/AgreementRecord";
+import { localValue } from "@/server/domain/oracle";
+import { canonicalTerms } from "@/server/domain/registry";
+import { getOracle } from "@/server/prices";
 import { getDb } from "@/server/db";
 import { getVerifiedWallet, walletGateOn } from "@/server/domain/wallets";
 import { getAgreementForViewer, listProposals } from "@/server/domain/deals";
@@ -54,9 +58,14 @@ export default async function WorkspacePage({ params, searchParams }: Props) {
     payment = await reconcilePayment(db, getStellar(), payment.id).catch(() => payment);
   }
 
-  const [providerProfile, payoutAddress] = agreement
-    ? await Promise.all([getProfile(db, agreement.providerId), getPayoutAddress(db, agreement.providerId)])
-    : [null, null];
+  const [providerProfile, payoutAddress, local] = agreement
+    ? await Promise.all([
+        getProfile(db, agreement.providerId),
+        getPayoutAddress(db, agreement.providerId),
+        // What the amount means in the viewer's currency, from the Reflector FX oracle.
+        localValue(getOracle(), agreement.amountMinor / 100, viewerProfile?.country),
+      ])
+    : [null, null, null];
 
   const matches =
     isOwner && !agreement && project.status !== "closed"
@@ -312,6 +321,14 @@ export default async function WorkspacePage({ params, searchParams }: Props) {
                 <p className="mono pay-big">
                   {usdc} USDC <small>version {agreement.version}</small>
                 </p>
+                {local && (
+                  <p className="pay-fine">
+                    ≈ {local.amount.toLocaleString("en-US", { maximumFractionDigits: 0 })} {local.currency} at today&apos;s rate ·{" "}
+                    <a href={REFLECTOR.site} target="_blank" rel="noreferrer noopener">
+                      Reflector FX oracle
+                    </a>
+                  </p>
+                )}
                 <dl className="pay-summary">
                   <div>
                     <dt>Client</dt>
@@ -343,6 +360,20 @@ export default async function WorkspacePage({ params, searchParams }: Props) {
                       : "Waiting for the provider to accept"}
                   </li>
                 </ul>
+                {agreement.status !== "awaiting_provider" && agreement.clientAcceptedAt && agreement.providerAcceptedAt && (
+                  <AgreementRecord
+                    agreementId={agreement.id}
+                    projectId={project.id}
+                    termsHash={agreement.termsHash}
+                    canonicalTerms={canonicalTerms(agreement)}
+                    contractId={agreement.registryContract}
+                    recorder={agreement.registryRecorder}
+                    txHash={agreement.registryTxHash}
+                    ledger={agreement.registryLedger}
+                    recordedAt={agreement.registryRecordedAt?.toISOString() ?? null}
+                    error={agreement.registryError}
+                  />
+                )}
                 {isProvider && agreement.status === "awaiting_provider" && (
                   <form action={confirmAgreementAction}>
                     <input type="hidden" name="projectId" value={project.id} />

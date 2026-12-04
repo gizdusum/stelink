@@ -18,6 +18,8 @@ import { getLatestPayment, preparePayment, reconcilePayment, submitPayment } fro
 import { completeWalletLink, startWalletLink } from "@/server/domain/wallets";
 import { requireViewer } from "@/server/session";
 import { getStellar } from "@/server/stellar";
+import { marketCheck } from "@/server/domain/oracle";
+import { getOracle } from "@/server/prices";
 
 function fail(error: unknown): ActionResult<never> {
   if (isDomainError(error)) return { ok: false, message: error.message, problem: error.detail ?? error.code };
@@ -41,7 +43,9 @@ export async function preparePaymentAction(agreementId: string, payerPublicKey: 
   const viewer = await requireViewer("/console");
   try {
     const payment = await preparePayment(await getDb(), getStellar(), viewer.id, agreementId, payerPublicKey);
-    return { ok: true, data: toPaymentView(payment) };
+    // Information only: what the payment is worth at real market prices. It never changes the transaction.
+    const market = await marketCheck(getOracle(), Number(payment.amount), payment.sendMax ? Number(payment.sendMax) : null).catch(() => null);
+    return { ok: true, data: { ...toPaymentView(payment), market } };
   } catch (error) {
     return fail(error);
   }

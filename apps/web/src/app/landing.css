@@ -581,3 +581,27 @@
     grid-template-columns: 1fr;
   }
 }
+.lg-records {
+  display: grid;
+  gap: 14px;
+  margin-top: 44px;
+}
+.lg-records h2 {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: clamp(22px, 3vw, 30px);
+  letter-spacing: -0.02em;
+}
+.lg-records p {
+  max-width: 760px;
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.lg-records a {
+  color: var(--mint);
+}
+.lg-row.lg-row-rec {
+  grid-template-columns: 190px minmax(200px, 1fr) minmax(200px, 1fr);
+  min-width: 640px;
+}

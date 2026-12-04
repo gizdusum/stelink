@@ -174,6 +174,14 @@ export const agreements = pgTable(
     status: agreementStatus("status").notNull().default("awaiting_provider"),
     clientAcceptedAt: timestamp("client_accepted_at", { withTimezone: true }),
     providerAcceptedAt: timestamp("provider_accepted_at", { withTimezone: true }),
+    // Fingerprint of the accepted terms, and where it was recorded on Soroban.
+    termsHash: text("terms_hash"),
+    registryContract: text("registry_contract"),
+    registryRecorder: text("registry_recorder"),
+    registryTxHash: text("registry_tx_hash"),
+    registryLedger: integer("registry_ledger"),
+    registryRecordedAt: timestamp("registry_recorded_at", { withTimezone: true }),
+    registryError: text("registry_error"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
