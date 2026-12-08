@@ -170,6 +170,8 @@ export function parseAsk(input: string): ParsedAsk {
       ? []
       : text
           .split(/[^a-z0-9+#.]+/)
+          // Keep dots inside words such as "node.js", but not at the end of a sentence.
+          .map((word) => word.replace(/^\.+|\.+$/g, ""))
           .map((word) => word.replace(TR_BARE_SUFFIX, (suffix) => (word.length - suffix.length > 4 ? "" : suffix)))
           .filter((word) => word.length > 2 && !STOP.has(word) && !cityWords.has(word))
           .map((word) => TR_TERMS[word] ?? word)

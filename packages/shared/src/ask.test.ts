@@ -62,4 +62,9 @@ describe("parseAsk", () => {
     expect(parseAsk("   ").city).toBeNull();
     expect(parseAsk("x".repeat(5000)).keywords.length).toBeLessThanOrEqual(4);
   });
+
+  it("ignores sentence punctuation in keywords", () => {
+    expect(parseAsk("İstanbul'da pasta ustasıyım ve iş arıyorum.").keywords).toEqual(["pastry"]);
+    expect(parseAsk("node.js developer jobs in Berlin.").skills.length + parseAsk("node.js developer jobs in Berlin.").keywords.length).toBeGreaterThan(0);
+  });
 });
