@@ -45,6 +45,8 @@ export function canonicalTerms(agreement: Agreement): string {
     `asset_issuer: ${agreement.assetIssuer}`,
     `network: ${agreement.network}`,
     `duration_days: ${agreement.durationDays}`,
+    // Only present when a kickoff was agreed, so older fingerprints still match.
+    ...(agreement.kickoffAt ? [`kickoff_at: ${agreement.kickoffAt.toISOString()}`] : []),
     `scope_sha256: ${sha256(agreement.scope)}`,
     `client_accepted_at: ${agreement.clientAcceptedAt.toISOString()}`,
     `provider_accepted_at: ${agreement.providerAcceptedAt.toISOString()}`,

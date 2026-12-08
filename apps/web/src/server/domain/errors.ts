@@ -5,7 +5,8 @@ export type DomainErrorCode =
   | "INVALID_STATE"
   | "CONFLICT"
   | "PAYMENT_BLOCKED"
-  | "WALLET_REQUIRED";
+  | "WALLET_REQUIRED"
+  | "INVALID_INPUT";
 
 /** Expected, user-facing failures. Anything else is a bug and should surface as a 500. */
 export class DomainError extends Error {

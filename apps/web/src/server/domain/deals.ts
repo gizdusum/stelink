@@ -101,11 +101,30 @@ export async function listProposals(db: Db, viewerId: string, projectId: string)
   return rows.map(({ proposal, ...provider }) => ({ ...proposal, ...provider }));
 }
 
+const KICKOFF_MIN_LEAD_MS = 15 * 60_000;
+const KICKOFF_MAX_AHEAD_MS = 366 * 24 * 60 * 60_000;
+
+/** A kickoff must be a real time, at least 15 minutes ahead and within a year. */
+export function validateKickoff(kickoffAt: Date | null | undefined, now = new Date()): Date | null {
+  if (kickoffAt == null) return null;
+  if (Number.isNaN(kickoffAt.getTime())) throw new DomainError("INVALID_INPUT", "Choose a valid kickoff date and time.");
+  const ahead = kickoffAt.getTime() - now.getTime();
+  if (ahead < KICKOFF_MIN_LEAD_MS) throw new DomainError("INVALID_INPUT", "The kickoff must be at least 15 minutes from now.");
+  if (ahead > KICKOFF_MAX_AHEAD_MS) throw new DomainError("INVALID_INPUT", "The kickoff must be within the next year.");
+  return new Date(Math.floor(kickoffAt.getTime() / 60_000) * 60_000);
+}
+
 /**
  * The project owner accepts one proposal. That creates the agreement, with
- * the owner's acceptance recorded, and declines the other proposals.
+ * the owner's acceptance and proposed kickoff recorded, and declines the
+ * other proposals.
  */
-export async function acceptProposal(db: Db, actorId: string, proposalId: string): Promise<Agreement> {
+export async function acceptProposal(
+  db: Db,
+  actorId: string,
+  proposalId: string,
+  options: { kickoffAt?: Date | null } = {},
+): Promise<Agreement> {
   if (!UUID.test(proposalId)) throw new DomainError("NOT_FOUND", "Proposal not found.");
   const [proposal] = await db.select().from(proposals).where(eq(proposals.id, proposalId)).limit(1);
   if (!proposal) throw new DomainError("NOT_FOUND", "Proposal not found.");
@@ -116,6 +135,7 @@ export async function acceptProposal(db: Db, actorId: string, proposalId: string
   if (await getLiveAgreement(db, project.id)) throw new DomainError("INVALID_STATE", "This project already has an agreement.");
 
   const now = new Date();
+  const kickoffAt = validateKickoff(options.kickoffAt, now);
   const agreement = await db.transaction(async (tx) => {
     const [accepted] = await tx
       .update(proposals)
@@ -137,6 +157,7 @@ export async function acceptProposal(db: Db, actorId: string, proposalId: string
         scope: `${project.title}\n\n${project.description}`,
         amountMinor: proposal.amountMinor,
         durationDays: proposal.durationDays,
+        kickoffAt,
         network: TESTNET.id,
         assetCode: TESTNET.usdc.code,
         assetIssuer: TESTNET.usdc.issuer,

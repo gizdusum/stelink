@@ -176,6 +176,12 @@ export async function autoConfirmForDemoProvider(db: Db, agreement: Agreement): 
   return confirmAgreement(db, agreement.providerId, agreement.id);
 }
 
+/** Demo clients propose a kickoff three days out at 10:00 UTC. */
+export function demoKickoff(now = new Date()): Date {
+  const day = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 3, 10, 0));
+  return day;
+}
+
 /**
  * Demo clients accept the proposal a visitor sends to a demo project, so the
  * visitor can see the provider side of an agreement. Demo clients never pay:
@@ -189,7 +195,7 @@ export async function autoAcceptForDemoClient(db: Db, proposal: Proposal): Promi
     .limit(1);
   if (!project || proposal.status !== "sent") return null;
   try {
-    return await acceptProposal(db, project.clientId, proposal.id);
+    return await acceptProposal(db, project.clientId, proposal.id, { kickoffAt: demoKickoff() });
   } catch {
     // The demo project already has an agreement with someone else.
     return null;

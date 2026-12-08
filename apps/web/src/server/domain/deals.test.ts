@@ -3,7 +3,8 @@ import { createTestDb } from "@stelink/db/testing";
 import { profileSchema, projectSchema, proposalSchema } from "@stelink/shared";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { acceptProposal, confirmAgreement, declineProposal, getAgreementForViewer, listProposals, listProviderDeals, submitProposal } from "./deals";
+import { acceptProposal, confirmAgreement, declineProposal, validateKickoff, getAgreementForViewer, listProposals, listProviderDeals, submitProposal } from "./deals";
+import { DomainError } from "./errors";
 import { autoAcceptForDemoClient, autoConfirmForDemoProvider, ensureDemoData, respondToSandboxProject } from "./demo";
 import { saveProfile } from "./profiles";
 import { closeProject, createProject, getProjectForViewer, listOpenProjects } from "./projects";
@@ -98,6 +99,7 @@ describe("proposals and agreements", () => {
     });
     expect(agreement.clientAcceptedAt).toBeInstanceOf(Date);
     expect(agreement.providerAcceptedAt).toBeNull();
+    expect(agreement.kickoffAt).toBeNull();
 
     // The losing proposal is declined and a second agreement is impossible.
     const [declined] = await handle.db.select().from(schema.proposals).where(eq(schema.proposals.id, other.id));
@@ -187,5 +189,29 @@ describe("demo sandbox", () => {
     // Nearest first, and nothing from another continent.
     expect(nearToronto[0]?.locationName).toBe("Toronto");
     expect(nearToronto.some((row) => row.locationName === "Istanbul")).toBe(false);
+  });
+});
+
+describe("kickoff", () => {
+  const now = new Date("2026-12-08T12:00:00.000Z");
+  it("accepts a time at least 15 minutes ahead and within a year, rounded to the minute", () => {
+    expect(validateKickoff(null, now)).toBeNull();
+    expect(validateKickoff(undefined, now)).toBeNull();
+    expect(validateKickoff(new Date("2026-12-11T07:00:30.500Z"), now)?.toISOString()).toBe("2026-12-11T07:00:00.000Z");
+  });
+  it("rejects past, too-soon, too-far and invalid times", () => {
+    for (const bad of [new Date("2026-12-08T11:00:00Z"), new Date("2026-12-08T12:05:00Z"), new Date("2028-01-01T00:00:00Z"), new Date(Number.NaN)]) {
+      expect(() => validateKickoff(bad, now)).toThrowError(DomainError);
+    }
+  });
+  it("is stored on the agreement when the client accepts with one", async () => {
+    const posted = await createProject(handle.db, CLIENT, project({ title: "Kickoff project" }), { publish: true });
+    const proposal = await submitProposal(handle.db, actor(ANNA), posted.id, offer());
+    const kickoffAt = new Date(Date.now() + 3 * 24 * 60 * 60_000);
+    const agreement = await acceptProposal(handle.db, CLIENT, proposal.id, { kickoffAt });
+    expect(agreement.kickoffAt?.getTime()).toBe(Math.floor(kickoffAt.getTime() / 60_000) * 60_000);
+    const second = await createProject(handle.db, CLIENT, project({ title: "Kickoff project two" }), { publish: true });
+    const late = await submitProposal(handle.db, actor(BORIS), second.id, offer());
+    await expectError(acceptProposal(handle.db, CLIENT, late.id, { kickoffAt: new Date(Date.now() - 60_000) }), "INVALID_INPUT");
   });
 });

@@ -1,0 +1,1 @@
+ALTER TABLE "agreements" ADD COLUMN "kickoff_at" timestamp with time zone;

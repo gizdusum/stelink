@@ -9,10 +9,12 @@ import { acceptProposalAction, confirmAgreementAction, declineProposalAction } f
 import { closeProjectAction, publishProjectAction } from "@/app/actions/projects";
 import { DealTimeline, type Stage } from "@/components/deal/DealTimeline";
 import { PaymentPanel, Receipt } from "@/components/deal/PaymentPanel";
+import { KickoffField } from "@/components/deal/KickoffField";
 import { ProposalForm } from "@/components/deal/ProposalForm";
 import { SubmitButton } from "@/components/forms/SubmitButton";
 import { CATEGORY_COLORS, STATUS_COLORS } from "@/lib/colors";
 import { consoleHref, countryName, formatDate } from "@/lib/format";
+import { formatKickoff } from "@/lib/kickoff";
 import { toPaymentView } from "@/lib/payment-view";
 import { shortKeyServer } from "@/lib/short-key";
 import { WalletGate } from "@/components/console/WalletGate";
@@ -95,7 +97,7 @@ export default async function WorkspacePage({ params, searchParams }: Props) {
       state: paid ? "done" : agreement && agreement.status === "active" ? "current" : "todo",
       color: "var(--teal)",
     },
-    { label: "Get paid", hint: paid ? "Confirmed on the ledger" : "USDC on Stellar testnet", state: paid ? "done" : "todo", color: "var(--mint)" },
+    { label: "Get paid", hint: paid ? (agreement?.kickoffAt ? "Paid · kickoff confirmed" : "Confirmed on the ledger") : "USDC on Stellar testnet", state: paid ? "done" : "todo", color: "var(--mint)" },
   ];
 
   const usdc = agreement ? displayAmount(minorToStellarAmount(agreement.amountMinor)) : null;
@@ -169,10 +171,11 @@ export default async function WorkspacePage({ params, searchParams }: Props) {
                       </div>
                       <p className="ws-offer-body">{proposal.message}</p>
                       {proposal.status === "sent" ? (
-                        <div className="form-actions">
-                          <form action={acceptProposalAction}>
+                        <div className="form-actions ws-accept-row">
+                          <form action={acceptProposalAction} className="ws-accept">
                             <input type="hidden" name="projectId" value={project.id} />
                             <input type="hidden" name="id" value={proposal.id} />
+                            <KickoffField id={`kickoff-${proposal.id}`} />
                             <SubmitButton className="btn btn-primary btn-sm" pendingLabel="Accepting…">
                               Accept and create agreement
                             </SubmitButton>
@@ -345,6 +348,17 @@ export default async function WorkspacePage({ params, searchParams }: Props) {
                     <dt>Delivery</dt>
                     <dd>{agreement.durationDays} days</dd>
                   </div>
+                  {agreement.kickoffAt && (
+                    <div>
+                      <dt>Kickoff</dt>
+                      <dd>
+                        {formatKickoff(agreement.kickoffAt, viewerProfile?.timezone)}
+                        <span className={`ws-kickoff-state ${paid ? "is-yes" : ""}`}>
+                          {paid ? "Confirmed · paid on Stellar" : "Confirmed when the client pays"}
+                        </span>
+                      </dd>
+                    </div>
+                  )}
                   <div>
                     <dt>Paid in</dt>
                     <dd>

@@ -27,9 +27,9 @@ export async function publishDraft(db: Db, viewer: Viewer, projectId: string): P
   return project;
 }
 
-export async function acceptOffer(db: Db, viewer: Viewer, proposalId: string): Promise<Agreement> {
+export async function acceptOffer(db: Db, viewer: Viewer, proposalId: string, kickoffAt: Date | null = null): Promise<Agreement> {
   await requireWallet(db, viewer.id);
-  const agreement = await acceptProposal(db, viewer.id, proposalId);
+  const agreement = await acceptProposal(db, viewer.id, proposalId, { kickoffAt });
   return recordWhenActive(db, await autoConfirmForDemoProvider(db, agreement));
 }
 

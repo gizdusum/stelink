@@ -168,6 +168,8 @@ export const agreements = pgTable(
     scope: text("scope").notNull(),
     amountMinor: integer("amount_minor").notNull(),
     durationDays: integer("duration_days").notNull(),
+    // The kickoff meeting the client proposed when accepting. Part of the terms.
+    kickoffAt: timestamp("kickoff_at", { withTimezone: true }),
     network: text("network").notNull(),
     assetCode: text("asset_code").notNull(),
     assetIssuer: text("asset_issuer").notNull(),

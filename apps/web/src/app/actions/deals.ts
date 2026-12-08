@@ -4,6 +4,7 @@ import { fieldErrors, proposalSchema } from "@stelink/shared";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { formValues, type FormState } from "@/lib/form";
+import { parseKickoff } from "@/lib/kickoff";
 import { getDb } from "@/server/db";
 import { declineProposal } from "@/server/domain/deals";
 import { isDomainError } from "@/server/domain/errors";
@@ -45,7 +46,8 @@ async function decide(data: FormData, run: (projectId: string, id: string) => Pr
 
 export async function acceptProposalAction(data: FormData): Promise<void> {
   const viewer = await requireViewer("/console");
-  await decide(data, async (_projectId, id) => acceptOffer(await getDb(), viewer, id));
+  const kickoffAt = parseKickoff(String(data.get("kickoff") ?? ""), String(data.get("kickoffOffset") ?? "0"));
+  await decide(data, async (_projectId, id) => acceptOffer(await getDb(), viewer, id, kickoffAt));
 }
 
 export async function declineProposalAction(data: FormData): Promise<void> {

@@ -133,6 +133,17 @@ describe("agreement fingerprint", () => {
     expect(termsFingerprint({ ...agreement, scope: `${agreement.scope} ` })).not.toBe(original);
     expect(termsFingerprint({ ...agreement, durationDays: agreement.durationDays + 1 })).not.toBe(original);
   });
+
+  it("includes the kickoff only when one was agreed, so older fingerprints still match", async () => {
+    const agreement = await activeAgreement(3);
+    expect(agreement.kickoffAt).toBeNull();
+    expect(canonicalTerms(agreement)).not.toContain("kickoff_at");
+    const kickoffAt = new Date("2027-01-05T07:00:00.000Z");
+    const withKickoff = { ...agreement, kickoffAt };
+    expect(canonicalTerms(withKickoff)).toContain("kickoff_at: 2027-01-05T07:00:00.000Z");
+    expect(termsFingerprint(withKickoff)).not.toBe(termsFingerprint(agreement));
+    expect(termsFingerprint({ ...agreement, kickoffAt: new Date(kickoffAt.getTime() + 60_000) })).not.toBe(termsFingerprint(withKickoff));
+  });
 });
 
 describe("recording on Stellar", () => {
