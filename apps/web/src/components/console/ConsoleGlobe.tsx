@@ -172,7 +172,7 @@ export function ConsoleGlobe({
                     type="button"
                     className="ask-row"
                     aria-expanded={open}
-                    onClick={() => setPicked(open ? null : item.id)}
+                    onClick={() => setPicked(item.id)}
                     onMouseEnter={() => setPicked(item.id)}
                   >
                     <span className="ask-row-star" aria-hidden="true">
