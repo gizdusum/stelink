@@ -106,6 +106,8 @@ describe("proposals and agreements", () => {
     expect(declined?.status).toBe("declined");
     await expectError(acceptProposal(handle.db, CLIENT, other.id), "INVALID_STATE");
     await expectError(submitProposal(handle.db, actor(BORIS), posted.id, offer()), "INVALID_STATE");
+    // The brief is taken, so it leaves the open work list.
+    expect((await listOpenProjects(handle.db)).some((row) => row.id === posted.id)).toBe(false);
 
     // Only the two parties can see the agreement; only the provider confirms it.
     expect(await getAgreementForViewer(handle.db, BORIS, posted.id)).toBeNull();

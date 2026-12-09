@@ -1,7 +1,7 @@
-import { profiles, projects, type Db, type Project } from "@stelink/db";
+import { agreements, profiles, projects, type Db, type Project } from "@stelink/db";
 import { findCountry, type ProjectFilters, type ProjectInput } from "@stelink/shared";
 import { distanceKm, findCity } from "@stelink/shared/cities";
-import { and, desc, eq, ilike, or, sql } from "drizzle-orm";
+import { and, desc, eq, ilike, ne, notExists, or, sql } from "drizzle-orm";
 import { recordAudit } from "./audit";
 import { DomainError, UUID } from "./errors";
 import { getProfile } from "./profiles";
@@ -190,6 +190,18 @@ export async function listOpenProjects(
   limit = 60,
 ): Promise<ProjectWithClient[]> {
   const conditions = [eq(projects.status, "published")];
+  // A brief that already has an agreement is no longer open work for anyone else.
+  // Shared demo briefs stay listed so every guest can try the flow on them.
+  const taken = or(
+    eq(projects.isDemo, true),
+    notExists(
+      db
+        .select({ id: agreements.id })
+        .from(agreements)
+        .where(and(eq(agreements.projectId, projects.id), ne(agreements.status, "cancelled"))),
+    ),
+  );
+  if (taken) conditions.push(taken);
   const sandbox = viewerId ? or(eq(projects.isSandbox, false), eq(projects.clientId, viewerId)) : eq(projects.isSandbox, false);
   if (sandbox) conditions.push(sandbox);
   if (filters.category) conditions.push(eq(projects.category, filters.category));
