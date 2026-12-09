@@ -13,7 +13,7 @@ import { KickoffField } from "@/components/deal/KickoffField";
 import { ProposalForm } from "@/components/deal/ProposalForm";
 import { SubmitButton } from "@/components/forms/SubmitButton";
 import { CATEGORY_COLORS, STATUS_COLORS } from "@/lib/colors";
-import { consoleHref, countryName, formatDate } from "@/lib/format";
+import { consoleHref, countryName, formatDate, formatDays } from "@/lib/format";
 import { formatKickoff } from "@/lib/kickoff";
 import { toPaymentView } from "@/lib/payment-view";
 import { shortKeyServer } from "@/lib/short-key";
@@ -166,7 +166,7 @@ export default async function WorkspacePage({ params, searchParams }: Props) {
                         </div>
                         <div className="ws-offer-price">
                           <span className="mono">{formatUsd(proposal.amountMinor)}</span>
-                          <span>{proposal.durationDays} days</span>
+                          <span>{formatDays(proposal.durationDays)}</span>
                         </div>
                       </div>
                       <p className="ws-offer-body">{proposal.message}</p>
@@ -346,7 +346,7 @@ export default async function WorkspacePage({ params, searchParams }: Props) {
                   </div>
                   <div>
                     <dt>Delivery</dt>
-                    <dd>{agreement.durationDays} days</dd>
+                    <dd>{formatDays(agreement.durationDays)}</dd>
                   </div>
                   {agreement.kickoffAt && (
                     <div>

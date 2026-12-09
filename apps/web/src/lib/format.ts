@@ -34,3 +34,8 @@ export function pinOffset(id: string): [number, number] {
   const radius = 0.8 + (((hash >>> 16) & 0xff) / 255) * 2.4;
   return [Math.cos(angle) * radius, Math.sin(angle) * radius];
 }
+
+/** "1 day", "3 days". */
+export function formatDays(days: number): string {
+  return `${days} ${days === 1 ? "day" : "days"}`;
+}
