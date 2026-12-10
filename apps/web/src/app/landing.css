@@ -391,6 +391,12 @@
 .lp-footer-brand {
   font-size: 20px;
 }
+.lp-footer-links {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
 .lp-footer-x {
   display: inline-flex;
   align-items: center;
