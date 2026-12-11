@@ -112,6 +112,8 @@ export function PayoutWallet({ linkedKey }: { linkedKey: string | null }) {
     });
 
   const ready = account?.exists && account.hasUsdcTrustline;
+  // A passkey wallet is a contract (C…): it holds USDC without a trustline and needs no XLM.
+  const passkey = Boolean(linked?.startsWith("C"));
 
   return (
     <div className="pay">
@@ -137,23 +139,25 @@ export function PayoutWallet({ linkedKey }: { linkedKey: string | null }) {
         <>
           <div className="pay-wallet">
             <div>
-              <span className="eyebrow">Payout wallet · Testnet</span>
-              <a href={EXPLORER.account(linked)} target="_blank" rel="noreferrer noopener" className="mono pay-key">
+              <span className="eyebrow">{passkey ? "Passkey payout wallet" : "Payout wallet"} · Testnet</span>
+              <a href={passkey ? EXPLORER.contract(linked) : EXPLORER.account(linked)} target="_blank" rel="noreferrer noopener" className="mono pay-key">
                 {shortKey(linked)}
               </a>
             </div>
             <dl>
-              <div>
-                <dt>XLM</dt>
-                <dd className="mono">{account?.exists ? displayAmount(account.xlm) : "0"}</dd>
-              </div>
+              {!passkey && (
+                <div>
+                  <dt>XLM</dt>
+                  <dd className="mono">{account?.exists ? displayAmount(account.xlm) : "0"}</dd>
+                </div>
+              )}
               <div>
                 <dt>USDC</dt>
                 <dd className="mono">{account?.exists && account.usdc ? displayAmount(account.usdc) : "0"}</dd>
               </div>
             </dl>
           </div>
-          {account && !account.exists && (
+          {!passkey && account && !account.exists && (
             <div className="pay-step">
               <h4>Create the testnet account</h4>
               <p className="pay-note">Friendbot will fund it with free test XLM.</p>
@@ -174,7 +178,13 @@ export function PayoutWallet({ linkedKey }: { linkedKey: string | null }) {
               </button>
             </div>
           )}
-          {ready && <p className="pay-note">Ready to receive USDC payments.</p>}
+          {ready && (
+            <p className="pay-note">
+              {passkey
+                ? "Ready to receive USDC. Clients pay a passkey wallet from their own passkey wallet; no trustline needed."
+                : "Ready to receive USDC payments."}
+            </p>
+          )}
           <p className="pay-fine">
             To use a different wallet, link it below. The new one replaces this one for future payments.
           </p>

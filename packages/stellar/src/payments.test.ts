@@ -68,7 +68,7 @@ describe("outcomeMatches", () => {
     closedAt: new Date(),
     memo: "STL-test",
     sourceAccount: payer.publicKey(),
-    transfers: [{ to: payee.publicKey(), assetCode: "USDC", assetIssuer: TESTNET.usdc.issuer, amount: "250.0000000" }],
+    transfers: [{ from: null, to: payee.publicKey(), assetCode: "USDC", assetIssuer: TESTNET.usdc.issuer, amount: "250.0000000" }],
   };
 
   it("accepts the exact payment", () => {
@@ -87,6 +87,24 @@ describe("outcomeMatches", () => {
     expect(
       outcomeMatches({ ...good, transfers: [{ ...transfer, assetIssuer: Keypair.random().publicKey() }] }, expected),
     ).toBe(false);
+  });
+
+  it("matches a sponsored wallet payment on the transfer's own sender", () => {
+    const wallet = "CDL6QZ5PEGCXNTTOQYESV6VOCOFDO6ZERFBKLAM7BFJWZ5FZ5G2MLLIL";
+    const sponsored = { ...expected, payer: wallet, sponsored: true };
+    const sponsor = Keypair.random().publicKey();
+    const onChain: TxOutcome = {
+      ...good,
+      memo: null,
+      sourceAccount: sponsor,
+      transfers: [{ ...good.transfers[0]!, from: wallet }],
+    };
+    expect(outcomeMatches(onChain, sponsored)).toBe(true);
+    // The fee payer moving its own USDC is not the wallet paying.
+    expect(outcomeMatches({ ...onChain, transfers: [{ ...onChain.transfers[0]!, from: sponsor }] }, sponsored)).toBe(false);
+    expect(outcomeMatches({ ...onChain, transfers: [{ ...onChain.transfers[0]!, from: null }] }, sponsored)).toBe(false);
+    // A classic expectation never accepts someone else's contract transfer.
+    expect(outcomeMatches({ ...good, transfers: [{ ...good.transfers[0]!, from: wallet }] }, expected)).toBe(false);
   });
 });
 

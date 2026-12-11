@@ -2,7 +2,7 @@
 
 import { TESTNET } from "@stelink/stellar/config";
 
-export type WalletKind = "freighter" | "demo";
+export type WalletKind = "freighter" | "demo" | "passkey";
 export type ConnectedWallet = { kind: WalletKind; publicKey: string };
 
 const DEMO_KEY = "stelink.demoWallet.v1";
@@ -77,6 +77,7 @@ export async function fundWithFriendbot(publicKey: string): Promise<void> {
 
 /** Signs a prepared transaction with the connected wallet and returns the signed XDR. */
 export async function signTransaction(wallet: ConnectedWallet, xdr: string): Promise<string> {
+  if (wallet.kind === "passkey") throw new WalletError("Passkey wallets sign authorizations, not transactions.");
   if (wallet.kind === "freighter") {
     const freighter = await import("@stellar/freighter-api");
     const result = await freighter.signTransaction(xdr, {
@@ -97,6 +98,12 @@ export async function signTransaction(wallet: ConnectedWallet, xdr: string): Pro
   tx.sign(keypair);
   return tx.toXDR();
 }
+
+export const WALLET_LABEL: Record<WalletKind, string> = {
+  passkey: "Passkey wallet",
+  demo: "Demo wallet",
+  freighter: "Freighter",
+};
 
 export function shortKey(publicKey: string): string {
   return `${publicKey.slice(0, 5)}…${publicKey.slice(-5)}`;

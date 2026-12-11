@@ -61,7 +61,8 @@ export type TxOutcome =
       closedAt: Date;
       memo: string | null;
       sourceAccount: string;
-      transfers: { to: string; assetCode: string; assetIssuer: string | null; amount: string }[];
+      /** `from` is set for contract (Soroban) token transfers; classic payments come from the source account. */
+      transfers: { from: string | null; to: string; assetCode: string; assetIssuer: string | null; amount: string }[];
     };
 
 export function isValidPublicKey(value: string): boolean {
@@ -339,11 +340,24 @@ export async function fetchOutcome(horizon: Horizon.Server, hash: string): Promi
   for (const op of operations.records) {
     if (op.type === "payment" || op.type === "path_payment_strict_receive" || op.type === "path_payment_strict_send") {
       transfers.push({
+        from: null,
         to: op.to,
         assetCode: op.asset_type === "native" ? "XLM" : (op.asset_code ?? ""),
         assetIssuer: op.asset_type === "native" ? null : (op.asset_issuer ?? null),
         amount: op.amount,
       });
+    } else if (op.type === "invoke_host_function") {
+      // Token transfers made by a contract call, such as a passkey wallet paying through the USDC contract.
+      for (const change of op.asset_balance_changes ?? []) {
+        if (change.type !== "transfer") continue;
+        transfers.push({
+          from: change.from,
+          to: change.to,
+          assetCode: change.asset_type === "native" ? "XLM" : (change.asset_code ?? ""),
+          assetIssuer: change.asset_type === "native" ? null : (change.asset_issuer ?? null),
+          amount: change.amount,
+        });
+      }
     }
   }
   return {
@@ -357,16 +371,21 @@ export async function fetchOutcome(horizon: Horizon.Server, hash: string): Promi
   };
 }
 
-/** True when the on-chain result is exactly the payment we expected. */
+/**
+ * True when the on-chain result is exactly the payment we expected. A
+ * sponsored payment is sent by Stelink's fee account, so it is matched on the
+ * token transfer's own `from` instead of the transaction source and memo.
+ */
 export function outcomeMatches(
   outcome: TxOutcome,
-  expected: { payer: string; payee: string; amount: string; memo: string },
+  expected: { payer: string; payee: string; amount: string; memo: string; sponsored?: boolean },
   network: StellarNetwork = TESTNET,
 ): boolean {
   if (!outcome.found || !outcome.successful) return false;
-  if (outcome.sourceAccount !== expected.payer || outcome.memo !== expected.memo) return false;
+  if (!expected.sponsored && (outcome.sourceAccount !== expected.payer || outcome.memo !== expected.memo)) return false;
   return outcome.transfers.some(
     (transfer) =>
+      (expected.sponsored ? transfer.from === expected.payer : transfer.from === null || transfer.from === expected.payer) &&
       transfer.to === expected.payee &&
       transfer.assetCode === network.usdc.code &&
       transfer.assetIssuer === network.usdc.issuer &&

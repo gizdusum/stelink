@@ -21,7 +21,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
           <Link href="/console/profile">Profile</Link>
         </nav>
         <div className="ck-account">
-          <WalletChip verifiedKey={verifiedKey} />
+          <WalletChip verifiedKey={verifiedKey} userLabel={viewer.isGuest ? "Stelink demo guest" : viewer.name || "Stelink user"} />
           <span className="ck-email" title={viewer.isGuest ? "Demo session" : viewer.email}>
             {viewer.isGuest ? "Demo guest" : viewer.email}
           </span>

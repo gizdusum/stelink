@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { walletLinks, type Db } from "@stelink/db";
-import { buildOwnershipChallenge, checkSignedTransaction, isValidPublicKey } from "@stelink/stellar";
+import { buildOwnershipChallenge, checkSignedTransaction, isContractId, isValidPublicKey, type UnsignedWalletCall } from "@stelink/stellar";
 import { DEFAULT_DEMO_PAYEE, TESTNET } from "@stelink/stellar/config";
 import { eq } from "drizzle-orm";
 import { recordAudit } from "./audit";
@@ -100,4 +100,69 @@ export async function completeWalletLink(
     .where(eq(walletLinks.userId, actorId));
   await recordAudit(db, { actorId, action: "wallet.linked", entityType: "wallet", entityId: actorId });
   return row.pendingPublicKey;
+}
+
+// ---------- Passkey wallets ----------
+
+/** What linking a passkey wallet needs from the network. Tests swap in a fake. */
+export type PasskeyGateway = {
+  /** The contract exists and runs the approved smart-account code. */
+  isApprovedWallet(contractId: string): Promise<boolean>;
+  /** An unsigned authorization the wallet's passkey must sign. */
+  issueChallenge(contractId: string): Promise<UnsignedWalletCall>;
+  /** Checks the signed entry is the issued one, then runs the wallet's own signature check in a simulation. */
+  verify(issued: UnsignedWalletCall, signedEntry: string, contractId: string): Promise<boolean>;
+};
+
+const PASSKEY_CHALLENGE_MS = 10 * 60_000;
+
+/**
+ * Step 1 for a passkey wallet: an authorization for a zero transfer from the
+ * wallet to itself. It is checked by simulation and never sent.
+ */
+export async function startPasskeyLink(db: Db, actorId: string, contractId: string, passkeys: PasskeyGateway): Promise<{ entry: string }> {
+  if (!isContractId(contractId)) throw new DomainError("INVALID_STATE", "That is not a passkey wallet address.");
+  if (!(await passkeys.isApprovedWallet(contractId))) {
+    throw new DomainError("INVALID_STATE", "That wallet is not on the testnet yet, or it is not a Stelink passkey wallet.");
+  }
+  const issued = await passkeys.issueChallenge(contractId);
+  const pending = {
+    network: TESTNET.id,
+    pendingPublicKey: contractId,
+    // For passkey wallets the pending "hash" is the issued authorization, kept until it is signed.
+    pendingHash: JSON.stringify(issued),
+    pendingExpiresAt: new Date(Date.now() + PASSKEY_CHALLENGE_MS),
+  };
+  await db
+    .insert(walletLinks)
+    .values({ userId: actorId, ...pending })
+    .onConflictDoUpdate({ target: walletLinks.userId, set: pending });
+  return { entry: issued.entry };
+}
+
+/** Step 2: the passkey signed the authorization; the wallet's own check must accept it. */
+export async function completePasskeyLink(db: Db, actorId: string, signedEntry: string, passkeys: PasskeyGateway): Promise<string> {
+  const [row] = await db.select().from(walletLinks).where(eq(walletLinks.userId, actorId)).limit(1);
+  const contractId = row?.pendingPublicKey;
+  if (!row || !contractId || !isContractId(contractId) || !row.pendingHash || !row.pendingExpiresAt) {
+    throw new DomainError("INVALID_STATE", "Start verifying the passkey wallet again.");
+  }
+  if (row.pendingExpiresAt.getTime() < Date.now()) {
+    throw new DomainError("INVALID_STATE", "That took too long. Start verifying the passkey wallet again.");
+  }
+  let issued: UnsignedWalletCall;
+  try {
+    issued = JSON.parse(row.pendingHash) as UnsignedWalletCall;
+  } catch {
+    throw new DomainError("INVALID_STATE", "Start verifying the passkey wallet again.");
+  }
+  if (!(await passkeys.verify(issued, signedEntry, contractId))) {
+    throw new DomainError("INVALID_STATE", "The passkey signature was not accepted by the wallet.");
+  }
+  await db
+    .update(walletLinks)
+    .set({ publicKey: contractId, verifiedAt: new Date(), pendingPublicKey: null, pendingHash: null, pendingExpiresAt: null })
+    .where(eq(walletLinks.userId, actorId));
+  await recordAudit(db, { actorId, action: "wallet.linked", entityType: "wallet", entityId: actorId, metadata: { kind: "passkey" } });
+  return contractId;
 }

@@ -115,7 +115,7 @@ export default async function ConsolePage({ searchParams }: { searchParams: Prom
           <div className="ck-guide">
             <span className="eyebrow">Demo guide · about three minutes</span>
             <ol>
-              <li>Connect a testnet wallet, get test XLM from the faucet and verify it.</li>
+              <li>Connect a testnet wallet (a passkey is quickest) and verify it.</li>
               <li>Post a sample project or write your own. Demo providers answer straight away.</li>
               <li>Accept a proposal. That creates the agreement.</li>
               <li>Review the payment and sign it with test XLM.</li>

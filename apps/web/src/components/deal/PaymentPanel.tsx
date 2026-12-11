@@ -11,6 +11,8 @@ import {
   submitPaymentAction,
   walletStatusAction,
 } from "@/app/actions/payments";
+import { OPEN_WALLET_EVENT } from "@/components/console/WalletChip";
+import { signWithPasskey } from "@/lib/passkey";
 import type { PaymentView } from "@/lib/payment-view";
 import {
   connectDemoWallet,
@@ -18,6 +20,7 @@ import {
   fundWithFriendbot,
   shortKey,
   signTransaction,
+  WALLET_LABEL,
   WalletError,
 } from "@/lib/wallet";
 import { setWallet, useWallet } from "@/lib/wallet-store";
@@ -31,17 +34,20 @@ type Props = {
   initialPayment: PaymentView | null;
 };
 
-type Busy = null | "connect" | "fund" | "prepare" | "sign" | "send";
+type Busy = null | "connect" | "fund" | "prepare" | "sign" | "passkey" | "send";
 
 const BUSY_LABEL: Record<Exclude<Busy, null>, string> = {
   connect: "Connecting wallet…",
   fund: "Asking the testnet faucet for test XLM…",
   prepare: "Preparing the payment and checking the exchange rate…",
   sign: "Waiting for your signature…",
+  passkey: "Approve the payment with your passkey…",
   send: "Sending to the Stellar testnet and waiting for the ledger…",
 };
 
 const stroopsToXlm = (stroops: string) => (Number(stroops) / 10_000_000).toFixed(5);
+/** Passkey wallets are contracts; the explorer shows them on a contract page. */
+const addressLink = (address: string) => (address.startsWith("C") ? EXPLORER.contract(address) : EXPLORER.account(address));
 
 /** The payer's side of a payment: connect, review, sign, then watch it settle. */
 export function PaymentPanel({ agreementId, projectId, payeeName, payeeIsDemo, initialPayment }: Props) {
@@ -125,9 +131,16 @@ export function PaymentPanel({ agreementId, projectId, payeeName, payeeIsDemo, i
     });
 
   const signAndSend = () =>
-    run("sign", async () => {
+    run(wallet?.kind === "passkey" ? "passkey" : "sign", async () => {
       if (!wallet || !review) return;
-      const signed = await signTransaction(wallet, review.unsignedXdr);
+      let signed: string;
+      if (review.mode === "sponsored") {
+        // The passkey signs one authorization: this exact transfer, to this recipient, for this amount.
+        const { entry } = JSON.parse(review.unsignedXdr) as { entry: string };
+        signed = await signWithPasskey(wallet, entry);
+      } else {
+        signed = await signTransaction(wallet, review.unsignedXdr);
+      }
       setBusy("send");
       const result = await submitPaymentAction(review.id, signed, projectId);
       if (!result.ok) throw new WalletError(result.message);
@@ -162,6 +175,8 @@ export function PaymentPanel({ agreementId, projectId, payeeName, payeeIsDemo, i
   if (settled && payment) return <Receipt payment={payment} payeeName={payeeName} />;
 
   const needsFunding = wallet && account && !account.exists;
+  const passkey = wallet?.kind === "passkey";
+  const openWalletMenu = () => window.dispatchEvent(new Event(OPEN_WALLET_EVENT));
 
   return (
     <div className="pay">
@@ -204,7 +219,10 @@ export function PaymentPanel({ agreementId, projectId, payeeName, payeeIsDemo, i
             for you.
           </p>
           <div className="pay-choices">
-            <button type="button" className="btn btn-primary" onClick={() => connect("demo")} disabled={busy !== null}>
+            <button type="button" className="btn btn-primary" onClick={openWalletMenu} disabled={busy !== null}>
+              Use a passkey wallet
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={() => connect("demo")} disabled={busy !== null}>
               Use a demo wallet
             </button>
             <button type="button" className="btn btn-ghost" onClick={() => connect("freighter")} disabled={busy !== null}>
@@ -212,8 +230,9 @@ export function PaymentPanel({ agreementId, projectId, payeeName, payeeIsDemo, i
             </button>
           </div>
           <p className="pay-fine">
-            The demo wallet is a throwaway testnet account created in this browser and funded by Friendbot. No install
-            needed.{" "}
+            A passkey wallet is set up from the wallet menu at the top with Face ID, Touch ID or your phone, and pays in
+            test USDC with no network fee. The demo wallet is a throwaway testnet account created in this browser and
+            funded by Friendbot. No install needed.{" "}
             <a href={FAUCETS.freighter} target="_blank" rel="noreferrer noopener">
               Get Freighter
             </a>
@@ -223,16 +242,18 @@ export function PaymentPanel({ agreementId, projectId, payeeName, payeeIsDemo, i
         <>
           <div className="pay-wallet">
             <div>
-              <span className="eyebrow">{wallet.kind === "demo" ? "Demo wallet" : "Freighter"} · Testnet</span>
-              <a href={EXPLORER.account(wallet.publicKey)} target="_blank" rel="noreferrer noopener" className="mono pay-key">
+              <span className="eyebrow">{WALLET_LABEL[wallet.kind]} · Testnet</span>
+              <a href={addressLink(wallet.publicKey)} target="_blank" rel="noreferrer noopener" className="mono pay-key">
                 {shortKey(wallet.publicKey)}
               </a>
             </div>
             <dl>
-              <div>
-                <dt>XLM</dt>
-                <dd className="mono">{account?.exists ? displayAmount(account.xlm) : "0"}</dd>
-              </div>
+              {!passkey && (
+                <div>
+                  <dt>XLM</dt>
+                  <dd className="mono">{account?.exists ? displayAmount(account.xlm) : "0"}</dd>
+                </div>
+              )}
               <div>
                 <dt>USDC</dt>
                 <dd className="mono">{account?.exists && account.usdc ? displayAmount(account.usdc) : "0"}</dd>
@@ -252,7 +273,15 @@ export function PaymentPanel({ agreementId, projectId, payeeName, payeeIsDemo, i
             </button>
           </div>
 
-          {needsFunding ? (
+          {needsFunding && passkey ? (
+            <div className="pay-step">
+              <h4>This passkey wallet is not on the testnet</h4>
+              <p className="pay-note">Open the wallet menu at the top to set it up again.</p>
+              <button type="button" className="btn btn-primary" onClick={openWalletMenu} disabled={busy !== null}>
+                Open wallet menu
+              </button>
+            </div>
+          ) : needsFunding ? (
             <div className="pay-step">
               <h4>This wallet has no testnet account yet</h4>
               <p className="pay-note">Friendbot, the testnet faucet, will create it with 10,000 test XLM. It is free.</p>
@@ -292,13 +321,13 @@ export function PaymentPanel({ agreementId, projectId, payeeName, payeeIsDemo, i
                   <dd className="mono">
                     {review.mode === "path" && review.sendMax
                       ? `at most ${displayAmount(review.sendMax)} XLM`
-                      : `${displayAmount(review.amount)} ${review.assetCode}`}
+                      : `${displayAmount(review.amount)} ${review.assetCode}${review.mode === "sponsored" ? " from your passkey wallet" : ""}`}
                   </dd>
                 </div>
                 <div>
                   <dt>To</dt>
                   <dd>
-                    <a href={EXPLORER.account(review.payeePublicKey)} target="_blank" rel="noreferrer noopener" className="mono">
+                    <a href={addressLink(review.payeePublicKey)} target="_blank" rel="noreferrer noopener" className="mono">
                       {shortKey(review.payeePublicKey)}
                     </a>
                     {payeeIsDemo ? " · demo payout account" : ""}
@@ -337,13 +366,22 @@ export function PaymentPanel({ agreementId, projectId, payeeName, payeeIsDemo, i
                 )}
                 <div>
                   <dt>Network fee</dt>
-                  <dd className="mono">up to {stroopsToXlm(review.feeStroops)} XLM</dd>
+                  <dd className="mono">
+                    {review.mode === "sponsored" ? "paid by Stelink (testnet sponsor)" : `up to ${stroopsToXlm(review.feeStroops)} XLM`}
+                  </dd>
                 </div>
                 <div>
                   <dt>Network</dt>
                   <dd>{TESTNET.label} · reference {review.memo}</dd>
                 </div>
               </dl>
+              {review.mode === "sponsored" && (
+                <p className="pay-fine">
+                  Your passkey approves exactly this transfer: this amount, to this recipient, once. Stelink wraps it in a
+                  transaction and pays the network fee, but cannot change it; your wallet checks the signature on the
+                  ledger.
+                </p>
+              )}
               {review.mode === "path" && (
                 <p className="pay-fine">
                   Your wallet holds no test USDC, so your test XLM is converted on Stellar&apos;s built-in exchange in the
@@ -352,7 +390,7 @@ export function PaymentPanel({ agreementId, projectId, payeeName, payeeIsDemo, i
               )}
               <div className="pay-choices">
                 <button type="button" className="btn btn-primary" onClick={signAndSend} disabled={busy !== null}>
-                  Sign and send
+                  {review.mode === "sponsored" ? "Approve with passkey" : "Sign and send"}
                 </button>
                 <button type="button" className="btn btn-ghost" onClick={() => setPayment(null)} disabled={busy !== null}>
                   Cancel
@@ -378,14 +416,17 @@ export function Receipt({ payment, payeeName }: { payment: PaymentView; payeeNam
           <dt>To</dt>
           <dd>
             {payeeName} ·{" "}
-            <a href={EXPLORER.account(payment.payeePublicKey)} target="_blank" rel="noreferrer noopener" className="mono">
+            <a href={addressLink(payment.payeePublicKey)} target="_blank" rel="noreferrer noopener" className="mono">
               {shortKey(payment.payeePublicKey)}
             </a>
           </dd>
         </div>
         <div>
           <dt>From</dt>
-          <dd className="mono">{shortKey(payment.payerPublicKey)}</dd>
+          <dd className="mono">
+            {shortKey(payment.payerPublicKey)}
+            {payment.mode === "sponsored" ? " · passkey wallet" : ""}
+          </dd>
         </div>
         <div>
           <dt>Ledger</dt>

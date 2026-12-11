@@ -72,7 +72,7 @@ function fakeStellar(options: { submit?: "accepted" | "rejected" | "unknown"; de
           closedAt: new Date("2026-11-13T00:00:00Z"),
           memo: memoText(tx.memo.value),
           sourceAccount: tx.source,
-          transfers: [{ to: op.destination, assetCode: "USDC", assetIssuer: TESTNET.usdc.issuer, amount: options.deliver ?? op.amount }],
+          transfers: [{ from: null, to: op.destination, assetCode: "USDC", assetIssuer: TESTNET.usdc.issuer, amount: options.deliver ?? op.amount }],
         });
       }
       return options.submit === "unknown" ? { status: "unknown", detail: "504" } : { status: "accepted", hash };
@@ -260,7 +260,7 @@ describe("payments", () => {
       closedAt: new Date(),
       memo: prepared.memo,
       sourceAccount: payer.publicKey(),
-      transfers: [{ to: payee.publicKey(), assetCode: "USDC", assetIssuer: TESTNET.usdc.issuer, amount: prepared.amount }],
+      transfers: [{ from: null, to: payee.publicKey(), assetCode: "USDC", assetIssuer: TESTNET.usdc.issuer, amount: prepared.amount }],
     });
     expect((await reconcilePayment(handle.db, gateway, prepared.id)).state).toBe("confirmed");
   });

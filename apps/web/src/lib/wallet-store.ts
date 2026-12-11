@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { connectDemoWallet, type ConnectedWallet } from "./wallet";
+import { forgetPasskeyWallet, restorePasskeyWallet } from "./passkey";
 
 // One connected wallet for the whole console, shared by the top bar and the
 // payment panel. Only the public key and the kind of wallet are kept here.
@@ -16,6 +17,7 @@ function emit() {
 }
 
 export function setWallet(wallet: ConnectedWallet | null) {
+  if (!wallet && current?.kind === "passkey") void forgetPasskeyWallet();
   current = wallet;
   try {
     if (wallet) window.localStorage.setItem(REMEMBER, wallet.kind);
@@ -26,18 +28,24 @@ export function setWallet(wallet: ConnectedWallet | null) {
   emit();
 }
 
-/** The demo wallet lives in this browser, so it can come back without asking. Freighter is never reconnected silently. */
+/**
+ * The demo wallet and a passkey session live in this browser, so they can come
+ * back without asking (a passkey still prompts before every signature).
+ * Freighter is never reconnected silently.
+ */
 function restore() {
   if (restored) return;
   restored = true;
+  let kind: string | null = null;
   try {
-    if (window.localStorage.getItem(REMEMBER) !== "demo") return;
+    kind = window.localStorage.getItem(REMEMBER);
   } catch {
     return;
   }
-  void connectDemoWallet()
+  if (kind !== "demo" && kind !== "passkey") return;
+  void (kind === "demo" ? connectDemoWallet() : restorePasskeyWallet())
     .then((wallet) => {
-      if (!current) {
+      if (wallet && !current) {
         current = wallet;
         emit();
       }

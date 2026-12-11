@@ -1,21 +1,41 @@
 import { agreements, paymentEvents, payments, type Db, type Payment, type PaymentEvent } from "@stelink/db";
 import {
+  isContractId,
   isValidPublicKey,
   minorToStellarAmount,
   outcomeMatches,
+  SmartAccountError,
   StellarPaymentError,
   type BuildPaymentInput,
   type PreparedPayment,
   type SignedCheck,
   type SubmitResult,
   type TxOutcome,
+  type UnsignedWalletCall,
 } from "@stelink/stellar";
+import { amountToStroops, displayAmount } from "@stelink/stellar/amounts";
+import { randomUUID } from "node:crypto";
 import { TESTNET } from "@stelink/stellar/config";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import type { Transaction } from "@stellar/stellar-sdk";
 import { recordAudit } from "./audit";
 import { DomainError, UUID } from "./errors";
-import { getPayoutAddress } from "./wallets";
+import { getPayoutAddress, getVerifiedWallet } from "./wallets";
+
+/**
+ * Payments from passkey (smart account) wallets. The wallet's passkey signs a
+ * single authorization for one USDC transfer; Stelink's testnet sponsor wraps
+ * it in a transaction and pays the fee. The sponsor cannot change the transfer:
+ * the wallet checks its signature against the exact call on the ledger.
+ */
+export type WalletPaymentGateway = {
+  usdcBalance(wallet: string): Promise<string>;
+  /** Whether `payee` can be paid USDC by a contract: any wallet contract, or an account with a USDC trustline. */
+  canReceiveUsdc(payee: string): Promise<boolean>;
+  requestTransfer(wallet: string, payee: string, amount: string): Promise<UnsignedWalletCall>;
+  /** Builds and signs the sponsored transaction around the signed authorization. Throws SmartAccountError. */
+  sponsor(issued: UnsignedWalletCall, signedEntry: string, wallet: string): Promise<{ hash: string; send(): Promise<SubmitResult> }>;
+};
 
 /** Everything the payment flow needs from the Stellar network. Tests swap in a fake. */
 export type StellarGateway = {
@@ -23,7 +43,12 @@ export type StellarGateway = {
   checkSigned(signedXdr: string, expectedHash: string, signer: string): SignedCheck;
   submit(tx: Transaction): Promise<SubmitResult>;
   fetchOutcome(hash: string): Promise<TxOutcome>;
+  /** Absent when no sponsor is configured; passkey wallets then cannot pay. */
+  wallets?: WalletPaymentGateway;
 };
+
+/** How long a passkey payment request stays open for signing. */
+const SPONSORED_WINDOW_MS = 15 * 60_000;
 
 type State = Payment["state"];
 
@@ -45,7 +70,7 @@ async function transition(
   payment: Payment,
   to: State,
   detail: string,
-  extra: Partial<Pick<Payment, "failureReason" | "ledger" | "submittedAt" | "confirmedAt">> = {},
+  extra: Partial<Pick<Payment, "failureReason" | "ledger" | "submittedAt" | "confirmedAt" | "txHash">> = {},
 ): Promise<Payment | null> {
   if (!TRANSITIONS[payment.state].includes(to)) {
     throw new Error(`illegal payment transition ${payment.state} -> ${to}`);
@@ -89,7 +114,8 @@ export async function preparePayment(
   if (agreement.status !== "active") {
     throw new DomainError("INVALID_STATE", "Both sides have to accept the agreement before it can be paid.");
   }
-  if (!isValidPublicKey(payerPublicKey)) throw new DomainError("INVALID_STATE", "That is not a valid Stellar address.");
+  const passkeyPayer = isContractId(payerPublicKey);
+  if (!passkeyPayer && !isValidPublicKey(payerPublicKey)) throw new DomainError("INVALID_STATE", "That is not a valid Stellar address.");
   // The asset is pinned by code, issuer and network when the agreement is made.
   if (
     agreement.network !== TESTNET.id ||
@@ -114,6 +140,15 @@ export async function preparePayment(
     }
     // A prepared but unsigned attempt is replaced.
     await transition(db, existing, "cancelled", "replaced by a new attempt");
+  }
+
+  if (passkeyPayer) return prepareSponsored(db, stellar, actorId, agreement, payerPublicKey, payee);
+  if (isContractId(payee)) {
+    throw new DomainError(
+      "PAYMENT_BLOCKED",
+      "This provider receives payments in a passkey wallet. Pay with a passkey wallet, which sends USDC straight to it.",
+      "PAYEE_IS_CONTRACT",
+    );
   }
 
   let prepared: PreparedPayment;
@@ -176,6 +211,8 @@ export async function submitPayment(
     throw new DomainError("INVALID_STATE", "This payment request expired before it was signed. Start it again.");
   }
 
+  if (payment.mode === "sponsored") return submitSponsored(db, stellar, actorId, payment, signedXdr);
+
   const check = stellar.checkSigned(signedXdr, payment.txHash, payment.payerPublicKey);
   if (!check.ok) throw new DomainError("INVALID_STATE", check.reason);
 
@@ -230,6 +267,7 @@ export async function reconcilePayment(db: Db, stellar: StellarGateway, paymentI
     payee: payment.payeePublicKey,
     amount: payment.amount,
     memo: payment.memo,
+    sponsored: payment.mode === "sponsored",
   };
   if (!outcomeMatches(outcome, expected)) {
     return (
@@ -248,6 +286,104 @@ export async function reconcilePayment(db: Db, stellar: StellarGateway, paymentI
     await recordAudit(db, { actorId: payment.payerId, action: "payment.confirmed", entityType: "payment", entityId: payment.id });
   }
   return confirmed ?? loadPayment(db, paymentId);
+}
+
+type AgreementRow = typeof agreements.$inferSelect;
+
+/** A passkey wallet pays: issue the one authorization its passkey must sign. */
+async function prepareSponsored(
+  db: Db,
+  stellar: StellarGateway,
+  actorId: string,
+  agreement: AgreementRow,
+  wallet: string,
+  payee: string,
+): Promise<Payment> {
+  const wallets = stellar.wallets;
+  if (!wallets) throw new DomainError("PAYMENT_BLOCKED", "Passkey payments are switched off on this server.", "SPONSOR_OFF");
+  // Stelink pays the fee, so it only does so for the wallet this person has proven is theirs.
+  if ((await getVerifiedWallet(db, actorId)) !== wallet) {
+    throw new DomainError("WALLET_REQUIRED", "Verify this passkey wallet first, from the wallet menu at the top.");
+  }
+  if (wallet === payee) throw new DomainError("PAYMENT_BLOCKED", "The paying and receiving wallets are the same.", "SAME_ACCOUNT");
+  const amount = minorToStellarAmount(agreement.amountMinor);
+  if (!(await wallets.canReceiveUsdc(payee))) {
+    throw new DomainError("PAYMENT_BLOCKED", "The recipient has not enabled USDC on their account yet.", "PAYEE_NO_TRUSTLINE");
+  }
+  const balance = await wallets.usdcBalance(wallet);
+  if (amountToStroops(balance) < amountToStroops(amount)) {
+    throw new DomainError(
+      "PAYMENT_BLOCKED",
+      `This passkey wallet holds ${displayAmount(balance)} test USDC; the agreement needs ${displayAmount(amount)}. Get test USDC from the wallet menu.`,
+      "INSUFFICIENT_FUNDS",
+    );
+  }
+  let issued: UnsignedWalletCall;
+  try {
+    issued = await wallets.requestTransfer(wallet, payee, amount);
+  } catch (error) {
+    if (error instanceof SmartAccountError) throw new DomainError("PAYMENT_BLOCKED", error.message, "SIMULATION_FAILED");
+    throw error;
+  }
+  const [row] = await db
+    .insert(payments)
+    .values({
+      agreementId: agreement.id,
+      payerId: agreement.clientId,
+      payeeId: agreement.providerId,
+      payerPublicKey: wallet,
+      payeePublicKey: payee,
+      network: agreement.network,
+      assetCode: agreement.assetCode,
+      assetIssuer: agreement.assetIssuer,
+      amount,
+      mode: "sponsored",
+      sendMax: null,
+      feeStroops: "0",
+      memo: `STL-${agreement.id.slice(0, 8)}`,
+      // The real hash exists only once the signed authorization is wrapped; this placeholder is replaced then.
+      txHash: `pending-${randomUUID()}`,
+      unsignedXdr: JSON.stringify(issued),
+      expiresAt: new Date(Date.now() + SPONSORED_WINDOW_MS),
+    })
+    .returning();
+  if (!row) throw new Error("payment insert returned no row");
+  await db.insert(paymentEvents).values({ paymentId: row.id, toState: "awaiting_wallet", detail: "prepared (sponsored)" });
+  await recordAudit(db, { actorId, action: "payment.prepared", entityType: "payment", entityId: row.id });
+  return row;
+}
+
+/** The passkey signed; wrap it, send it, and settle by what the ledger says. */
+async function submitSponsored(db: Db, stellar: StellarGateway, actorId: string, payment: Payment, signedEntry: string): Promise<Payment> {
+  const wallets = stellar.wallets;
+  if (!wallets) throw new DomainError("PAYMENT_BLOCKED", "Passkey payments are switched off on this server.", "SPONSOR_OFF");
+  let issued: UnsignedWalletCall;
+  try {
+    issued = JSON.parse(payment.unsignedXdr) as UnsignedWalletCall;
+  } catch {
+    throw new DomainError("INVALID_STATE", "This payment request is damaged. Start it again.");
+  }
+  let wrapped: { hash: string; send(): Promise<SubmitResult> };
+  try {
+    wrapped = await wallets.sponsor(issued, signedEntry, payment.payerPublicKey);
+  } catch (error) {
+    if (error instanceof SmartAccountError) throw new DomainError("INVALID_STATE", error.message);
+    throw error;
+  }
+  const submitted = await transition(db, payment, "submitted", "passkey authorization accepted; sponsored transaction sent", {
+    submittedAt: new Date(),
+    txHash: wrapped.hash,
+  });
+  if (!submitted) return reconcilePayment(db, stellar, payment.id);
+  await recordAudit(db, { actorId, action: "payment.submitted", entityType: "payment", entityId: payment.id });
+  const result = await wrapped.send();
+  if (result.status === "rejected") {
+    const failed = await transition(db, submitted, "failed", `network rejected: ${result.codes}`, {
+      failureReason: "The network rejected the payment. No USDC moved.",
+    });
+    return failed ?? loadPayment(db, payment.id);
+  }
+  return reconcilePayment(db, stellar, payment.id);
 }
 
 function explainRejection(codes: string): string {

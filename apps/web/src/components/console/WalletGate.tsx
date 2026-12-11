@@ -8,8 +8,8 @@ export function WalletGate({ what }: { what: string }) {
     <div className="wallet-gate" role="note">
       <b>Connect a Stellar testnet wallet {what}</b>
       <p>
-        Three short steps: connect a wallet, get test XLM from the faucet, and sign once to prove the wallet is yours. It
-        works the same way it would on mainnet, with test funds.
+        The quickest way is a passkey wallet: Face ID, Touch ID or your phone, no extension and no seed phrase. Confirm
+        once to prove it is yours. Freighter and a demo wallet work too. Everything runs on testnet, with test funds.
       </p>
       <button type="button" className="btn btn-primary btn-block" onClick={() => window.dispatchEvent(new Event(OPEN_WALLET_EVENT))}>
         Connect testnet wallet

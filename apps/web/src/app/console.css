@@ -1238,6 +1238,25 @@ fieldset > legend {
 .wallet-pop a.btn {
   color: var(--text);
 }
+.wallet-balances.is-single {
+  grid-template-columns: 1fr;
+}
+.wallet-or {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--faint);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+}
+.wallet-or::before,
+.wallet-or::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
 .wallet-key {
   font-size: 11.5px;
   line-height: 1.5;

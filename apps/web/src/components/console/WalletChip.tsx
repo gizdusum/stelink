@@ -5,13 +5,22 @@ import { displayAmount } from "@stelink/stellar/amounts";
 import { EXPLORER, FAUCETS } from "@stelink/stellar/config";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { completeWalletLinkAction, startWalletLinkAction, walletStatusAction } from "@/app/actions/payments";
+import {
+  completePasskeyLinkAction,
+  completeWalletLinkAction,
+  passkeyFaucetAction,
+  startPasskeyLinkAction,
+  startWalletLinkAction,
+  walletStatusAction,
+} from "@/app/actions/payments";
+import { connectPasskeyWallet, createPasskeyWallet, signWithPasskey } from "@/lib/passkey";
 import {
   connectDemoWallet,
   connectFreighter,
   fundWithFriendbot,
   shortKey,
   signTransaction,
+  WALLET_LABEL,
   WalletError,
   type ConnectedWallet,
 } from "@/lib/wallet";
@@ -22,10 +31,11 @@ export const OPEN_WALLET_EVENT = "stelink:open-wallet";
 
 /**
  * Connects a Stellar testnet wallet from the top bar and walks through the
- * three things Stelink needs before anyone can act: a connected wallet, test
- * XLM from the faucet, and a signature proving the wallet is theirs.
+ * three things Stelink needs before anyone can act: a connected wallet that
+ * exists on the network, and a signature proving the wallet is theirs.
+ * A passkey wallet needs no extension and no XLM; the others need test XLM.
  */
-export function WalletChip({ verifiedKey }: { verifiedKey: string | null }) {
+export function WalletChip({ verifiedKey, userLabel }: { verifiedKey: string | null; userLabel?: string }) {
   const router = useRouter();
   const wallet = useWallet();
   const [open, setOpen] = useState(false);
@@ -37,6 +47,7 @@ export function WalletChip({ verifiedKey }: { verifiedKey: string | null }) {
   const live = account?.exists ? account : null;
   const funded = live !== null;
   const verified = Boolean(publicKey && verifiedKey === publicKey);
+  const passkey = wallet?.kind === "passkey";
 
   const load = useCallback(async (key: string) => {
     const result = await walletStatusAction(key);
@@ -91,6 +102,17 @@ export function WalletChip({ verifiedKey }: { verifiedKey: string | null }) {
 
   /** Signs a challenge that is never sent to the network; the signature proves ownership. */
   async function verify(target: ConnectedWallet) {
+    if (target.kind === "passkey") {
+      setBusy("Confirm with your passkey to prove the wallet is yours…");
+      const challenge = await startPasskeyLinkAction(target.publicKey);
+      if (!challenge.ok) throw new WalletError(challenge.message);
+      const signed = await signWithPasskey(target, challenge.data.entry);
+      setBusy("Checking the signature against the wallet…");
+      const done = await completePasskeyLinkAction(signed);
+      if (!done.ok) throw new WalletError(done.message);
+      router.refresh();
+      return;
+    }
     setBusy(target.kind === "freighter" ? "Approve the signature in Freighter…" : "Verifying the wallet…");
     const challenge = await startWalletLinkAction(target.publicKey);
     if (!challenge.ok) throw new WalletError(challenge.message);
@@ -110,6 +132,22 @@ export function WalletChip({ verifiedKey }: { verifiedKey: string | null }) {
       if (summary?.exists && verifiedKey !== connected.publicKey) await verify(connected);
     });
 
+  const startPasskey = (fresh: boolean) =>
+    run(fresh ? "Create a passkey on this device, then wait while the wallet is set up on testnet…" : "Choose your passkey…", async () => {
+      const connected = fresh ? await createPasskeyWallet(userLabel ?? "Stelink user") : await connectPasskeyWallet();
+      setAccount(null);
+      setWallet(connected);
+      const summary = await load(connected.publicKey);
+      if (summary?.exists && verifiedKey !== connected.publicKey) await verify(connected);
+    });
+
+  const faucet = () =>
+    run("Sending 25 test USDC to your passkey wallet…", async () => {
+      const result = await passkeyFaucetAction();
+      if (!result.ok) throw new WalletError(result.message);
+      setAccount(result.data);
+    });
+
   const fund = () =>
     run("Asking the faucet for test XLM…", async () => {
       if (!wallet) return;
@@ -125,6 +163,7 @@ export function WalletChip({ verifiedKey }: { verifiedKey: string | null }) {
 
   const ready = verified && funded;
   const stepsLeft = !wallet ? 3 : !funded ? 2 : !verified ? 1 : 0;
+  const usdcHeld = live?.usdc ? displayAmount(live.usdc) : "0";
 
   return (
     <div className="wallet" ref={rootRef}>
@@ -140,7 +179,9 @@ export function WalletChip({ verifiedKey }: { verifiedKey: string | null }) {
         {wallet ? (
           <>
             <span className="mono">{shortKey(wallet.publicKey)}</span>
-            <span className="mono wallet-balance">{ready ? `${displayAmount(live?.xlm ?? "0")} XLM` : `${stepsLeft} step${stepsLeft === 1 ? "" : "s"} left`}</span>
+            <span className="mono wallet-balance">
+              {ready ? (passkey ? `${usdcHeld} USDC` : `${displayAmount(live?.xlm ?? "0")} XLM`) : `${stepsLeft} step${stepsLeft === 1 ? "" : "s"} left`}
+            </span>
           </>
         ) : (
           verifiedKey ? (
@@ -163,15 +204,35 @@ export function WalletChip({ verifiedKey }: { verifiedKey: string | null }) {
           <ol className="wallet-steps">
             <li className={wallet ? "is-done" : "is-next"}>
               <b>Connect a wallet</b>
-              <span>{wallet ? `${wallet.kind === "demo" ? "Demo wallet" : "Freighter"} on Stellar Testnet` : "Freighter, or a no-install demo wallet"}</span>
+              <span>{wallet ? `${WALLET_LABEL[wallet.kind]} on Stellar Testnet` : "A passkey on this device, Freighter, or a demo wallet"}</span>
             </li>
-            <li className={funded ? "is-done" : wallet ? "is-next" : ""}>
-              <b>Get test XLM from the faucet</b>
-              <span>{funded ? `${displayAmount(live?.xlm ?? "0")} test XLM` : "Friendbot creates the account with 10,000 test XLM"}</span>
-            </li>
+            {passkey ? (
+              <li className={funded ? "is-done" : wallet ? "is-next" : ""}>
+                <b>Wallet set up on testnet</b>
+                <span>{funded ? "Smart account deployed; Stelink pays the network fees" : "Stelink deploys it for you; no XLM needed"}</span>
+              </li>
+            ) : wallet ? (
+              <li className={funded ? "is-done" : "is-next"}>
+                <b>Get test XLM from the faucet</b>
+                <span>{funded ? `${displayAmount(live?.xlm ?? "0")} test XLM` : "Friendbot creates the account with 10,000 test XLM"}</span>
+              </li>
+            ) : (
+              <li>
+                <b>Put it on testnet</b>
+                <span>Stelink sets up a passkey wallet for you; other wallets get test XLM from Friendbot</span>
+              </li>
+            )}
             <li className={verified ? "is-done" : funded ? "is-next" : ""}>
               <b>Verify it is yours</b>
-              <span>{verified ? "Ownership proven by signature" : "Sign a message; nothing is sent to the network"}</span>
+              <span>
+                {verified
+                  ? passkey
+                    ? "Ownership proven by your passkey"
+                    : "Ownership proven by signature"
+                  : passkey
+                    ? "Confirm with your passkey; nothing is sent to the network"
+                    : "Sign a message; nothing is sent to the network"}
+              </span>
             </li>
           </ol>
           {busy && (
@@ -186,7 +247,20 @@ export function WalletChip({ verifiedKey }: { verifiedKey: string | null }) {
           )}
           {!wallet && (
             <>
-              <button type="button" className="btn btn-primary btn-sm btn-block" onClick={() => connect("demo")} disabled={busy !== null}>
+              <button type="button" className="btn btn-primary btn-sm btn-block" onClick={() => startPasskey(true)} disabled={busy !== null}>
+                Create a passkey wallet
+              </button>
+              <button type="button" className="btn btn-ghost btn-sm btn-block" onClick={() => startPasskey(false)} disabled={busy !== null}>
+                I already have one
+              </button>
+              <p className="pay-fine">
+                Face ID, Touch ID, Windows Hello or your phone. No extension, no seed phrase, no XLM: Stelink pays the
+                testnet fees, and only your passkey can approve a payment.
+              </p>
+              <div className="wallet-or" aria-hidden="true">
+                or
+              </div>
+              <button type="button" className="btn btn-ghost btn-sm btn-block" onClick={() => connect("demo")} disabled={busy !== null}>
                 Use a demo wallet (no install)
               </button>
               <button type="button" className="btn btn-ghost btn-sm btn-block" onClick={() => connect("freighter")} disabled={busy !== null}>
@@ -203,36 +277,64 @@ export function WalletChip({ verifiedKey }: { verifiedKey: string | null }) {
           )}
           {wallet && (
             <>
-              <a href={EXPLORER.account(wallet.publicKey)} target="_blank" rel="noreferrer noopener" className="mono wallet-key">
+              <a
+                href={passkey ? EXPLORER.contract(wallet.publicKey) : EXPLORER.account(wallet.publicKey)}
+                target="_blank"
+                rel="noreferrer noopener"
+                className="mono wallet-key"
+              >
                 {wallet.publicKey}
               </a>
               {funded && (
-                <dl className="wallet-balances">
-                  <div>
-                    <dt>Test XLM</dt>
-                    <dd className="mono">{displayAmount(live?.xlm ?? "0")}</dd>
-                  </div>
+                <dl className={`wallet-balances${passkey ? " is-single" : ""}`}>
+                  {!passkey && (
+                    <div>
+                      <dt>Test XLM</dt>
+                      <dd className="mono">{displayAmount(live?.xlm ?? "0")}</dd>
+                    </div>
+                  )}
                   <div>
                     <dt>Test USDC</dt>
-                    <dd className="mono">{live?.usdc ? displayAmount(live.usdc) : "0"}</dd>
+                    <dd className="mono">{usdcHeld}</dd>
                   </div>
                 </dl>
               )}
-              {account && !funded && (
+              {passkey && account && !funded && (
+                <p className="notice notice-error" role="alert">
+                  This passkey wallet is not on the testnet. Disconnect and create a new one.
+                </p>
+              )}
+              {passkey && funded && !verified && (
+                <button type="button" className="btn btn-primary btn-sm btn-block" onClick={verifyNow} disabled={busy !== null}>
+                  Verify with your passkey
+                </button>
+              )}
+              {passkey && ready && usdcHeld === "0" && (
+                <button type="button" className="btn btn-primary btn-sm btn-block" onClick={faucet} disabled={busy !== null}>
+                  Get 25 test USDC
+                </button>
+              )}
+              {!passkey && account && !funded && (
                 <button type="button" className="btn btn-primary btn-sm btn-block" onClick={fund} disabled={busy !== null}>
                   Get test XLM from Friendbot
                 </button>
               )}
-              {funded && !verified && (
+              {!passkey && funded && !verified && (
                 <button type="button" className="btn btn-primary btn-sm btn-block" onClick={verifyNow} disabled={busy !== null}>
                   Verify this wallet
                 </button>
               )}
-              {ready && (
+              {!passkey && ready && (
                 <button type="button" className="btn btn-ghost btn-sm btn-block" onClick={fund} disabled={busy !== null}>
                   Top up from Friendbot
                 </button>
               )}
+              {passkey ? (
+                <p className="pay-fine">
+                  A Stellar smart account whose only signer is your passkey. You pay agreements in test USDC and approve
+                  each payment with the passkey; Stelink pays the network fee and cannot move funds.
+                </p>
+              ) : (
               <p className="pay-fine">
                 You pay agreements with test XLM; Stellar converts it so the provider receives USDC. Other faucets:{" "}
                 <a href={FAUCETS.friendbotLab} target="_blank" rel="noreferrer noopener">
@@ -244,6 +346,7 @@ export function WalletChip({ verifiedKey }: { verifiedKey: string | null }) {
                 </a>
                 .
               </p>
+              )}
               <button
                 type="button"
                 className="pay-link"
